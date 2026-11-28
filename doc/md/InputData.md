@@ -635,6 +635,14 @@ hydrogen is produced abroad, NoEmissionLimitH2 = Yes keeps its emissions out of 
 a ProductionEmissionH2 of zero removes them from both. Before version 4.19.1, ProductionCostH2 included the carbon price; a case built for an earlier
 version subtracts the carbon from ProductionCostH2, or it is charged twice.
 
+For an import terminal, ProductionCostH2 is the delivered price and ProductionEmissionH2 the carbon intensity at the origin:
+
+| Origin                         | Carbon paid                         | ProductionEmissionH2 | NoEmissionLimitH2 |
+|--------------------------------|-------------------------------------|----------------------|-------------------|
+| Outside the EU ETS             | by the importer, at the border      | carbon intensity     | Yes               |
+| Inside the EU ETS              | by the producer, in the price       | 0                    | Yes               |
+| Renewable hydrogen, any origin | none                                | 0                    | Yes               |
+
 The hydrogen subsystem is summarized below. A turbine and a boiler burn hydrogen, and they are charged for it in the hydrogen balance alone, so either one
 switches the carrier on by itself.
 
