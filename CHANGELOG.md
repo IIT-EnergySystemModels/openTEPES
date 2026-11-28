@@ -2,6 +2,10 @@
 
 ## [4.19.1rc] - 2026-11-23 not released in PyPi
 
+- [CHANGED] `EconomicResults` writes the same files faster: on RTS-GMLC_6y it takes 20.5 s instead of 55 to 60 s under pandas 3, and
+  20.8 s instead of 25.5 s under pandas 2. The generation column of `oT_Result_MarketResultsGeneration` is computed per unit, instead
+  of through three per-type tables pivoted and stacked back, and the tuple tests against Pyomo sets use plain Python sets with the same
+  members. Every result file is unchanged.
 - [CHANGED] the architecture diagram is redrawn as one PowerPoint slide, `doc/img/openTEPES_architecture.pptx`, which replaces the
   hand-drawn SVG as its source; the PNG in the `README.md` is exported from it. The diagram now shows the solution file
   (`openTEPES_OutputResultsSolution.py`, `--save-solution`, `--from-solution`) and the raw dump option `--dump-raw`, and repeats less

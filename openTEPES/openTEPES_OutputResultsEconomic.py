@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 26, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
 
 Marginal, cost-summary, and economic results.
 
@@ -395,11 +395,27 @@ def CostSummaryResults(DirName, CaseName, OptModel, mTEPES):
     print('Writing          cost summary results  ... ', round(WritingResultsTime), 's')
 
 
+class _Members:
+    """Plain Python sets with the members of the Pyomo sets of a model, built the first time each one is asked for."""
+
+    def __init__(self, mTEPES):
+        self._model = mTEPES
+
+    def __getattr__(self, pName):
+        pSet = frozenset(getattr(self._model, pName))
+        setattr(self, pName, pSet)
+        return pSet
+
+
 # @profile
 def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlotOutput):
     # %% outputting the system costs and revenues
     _path = _outdir(DirName, CaseName, mTEPES)
     StartTime = time.time()
+
+    # A tuple test against a Pyomo set costs about half a microsecond, and this function asks millions of them. The tests below ask a plain
+    # Python set with the same members instead, built on first use; the answers, and so the files, are unchanged.
+    pMember = _Members(mTEPES)
 
     # %% Power balance per period, scenario, and load level
     # incoming and outgoing lines (lin) (lout)
@@ -440,12 +456,12 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
     # eOperReserveUp / eOperReserveDw exist only where some unit can actually offer reserve in that period: mirror nr2aRsrv / eh2aRsrv of
     # openTEPES_ModelFormulationElectricity.py, and note that eh = es | h, so hydro consumption counts too. This function has no e2a,
     # only g2a; testing membership there selects the same units because the comprehensions already iterate mTEPES.nr and mTEPES.eh.
-    pRsrvOfferArea    = {(p,ar): any(nr in g2a[ar] and mTEPES.pIndOperReserveGen[nr] == 0 and (p,nr) in mTEPES.pnr for nr in mTEPES.nr) or any(eh in g2a[ar] and mTEPES.pIndOperReserveCon[eh] == 0 and (p,eh) in mTEPES.peh for eh in mTEPES.eh) for p in mTEPES.p for ar in mTEPES.ar}
+    pRsrvOfferArea    = {(p,ar): any(nr in g2a[ar] and mTEPES.pIndOperReserveGen[nr] == 0 and (p,nr) in pMember.pnr for nr in mTEPES.nr) or any(eh in g2a[ar] and mTEPES.pIndOperReserveCon[eh] == 0 and (p,eh) in pMember.peh for eh in mTEPES.eh) for p in mTEPES.p for ar in mTEPES.ar}
     pHasReserveOffer  = any(pRsrvOfferArea.values())
 
     # eBalanceElec is skipped at nodes with no line and no generator available in the period (openTEPES_ModelFormulationElectricity.py):
     # counting every generator of the node asks for a dual that was never created. lin / lout are not reassigned in this function.
-    pNodeHasBalanceElec = {(p,nd): bool(lout[nd]) or bool(lin[nd]) or any((p,g) in mTEPES.pg for g in g2n[nd]) for p in mTEPES.p for nd in mTEPES.nd}
+    pNodeHasBalanceElec = {(p,nd): bool(lout[nd]) or bool(lin[nd]) or any((p,g) in pMember.pg for g in g2n[nd]) for p in mTEPES.p for nd in mTEPES.nd}
 
     # generators to technology (o2e) (g2t)
     g2t = defaultdict(set)
@@ -473,7 +489,7 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
             for ar in mTEPES.ar:
                 if len(g2a[ar]):
                     # members of each technology available in each period and area, hoisted: the predicate does not depend on (sc,n)
-                    pAreaTechGen = {(p,gt): [g for g in g2t[gt] if g in g2a[ar] and (p,g) in mTEPES.pg] for p in mTEPES.p for gt in mTEPES.gt}
+                    pAreaTechGen = {(p,gt): [g for g in g2t[gt] if g in g2a[ar] and (p,g) in pMember.pg] for p in mTEPES.p for gt in mTEPES.gt}
                     sPSNGT = [(p,sc,n,gt) for p,sc,n,gt in mTEPES.psngt if pAreaTechGen[p,gt]]
                     if sPSNGT:
                         OutputToFile = pd.Series(data=[sum(pOut[p,sc,n,g]*pDur[p,sc,n] for g in pAreaTechGen[p,gt]) for p,sc,n,gt in sPSNGT], index=pd.Index(sPSNGT))
@@ -492,18 +508,18 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
     _valid_et_per_p = {}
     _periods = {p for p,_,_,_,_ in sPSNARND}
     for p in _periods:
-        _valid_gt_per_p[p] = [gt for gt in mTEPES.gt if any((p,g ) in mTEPES.pg  for g  in g2t.get(gt,[]))]
-        _valid_rt_per_p[p] = [rt for rt in mTEPES.rt if any((p,re) in mTEPES.pre for re in r2r.get(rt,[]))]
-        _valid_et_per_p[p] = [et for et in mTEPES.et if any((p,eh) in mTEPES.peh for eh in e2e.get(et,[]))]
+        _valid_gt_per_p[p] = [gt for gt in mTEPES.gt if any((p,g ) in pMember.pg  for g  in g2t.get(gt,[]))]
+        _valid_rt_per_p[p] = [rt for rt in mTEPES.rt if any((p,re) in pMember.pre for re in r2r.get(rt,[]))]
+        _valid_et_per_p[p] = [et for et in mTEPES.et if any((p,eh) in pMember.peh for eh in e2e.get(et,[]))]
 
     sPSNARNDGT = [(p,sc,n,ar,nd,gt) for p,sc,n,ar,nd in sPSNARND for gt in _valid_gt_per_p.get(p,[])]
     sPSNARNDRT = [(p,sc,n,ar,nd,rt) for p,sc,n,ar,nd in sPSNARND for rt in _valid_rt_per_p.get(p,[])]
     sPSNARNDET = [(p,sc,n,ar,nd,et) for p,sc,n,ar,nd in sPSNARND for et in _valid_et_per_p.get(p,[])]
 
     # the three membership tests inside the sums below do not depend on (sc,n,ar): resolve them once per (p,nd,gt) instead of once per tuple and generator, keeping the iteration order of g2n[nd] so the sums are unchanged
-    pNodeTechNR = {(p,nd,gt): [nr for nr in g2n[nd] if (p,nr) in mTEPES.pnr and nr in g2t[gt] and nr not in mTEPES.eh] for p in mTEPES.p for nd in mTEPES.nd for gt in mTEPES.gt}
-    pNodeTechRE = {(p,nd,rt): [re for re in r2n[nd] if (p,re) in mTEPES.pre and re in r2r[rt]                        ] for p in mTEPES.p for nd in mTEPES.nd for rt in mTEPES.rt}
-    pNodeTechEH = {(p,nd,et): [eh for eh in e2n[nd] if (p,eh) in mTEPES.peh and eh in e2e[et]                        ] for p in mTEPES.p for nd in mTEPES.nd for et in mTEPES.et}
+    pNodeTechNR = {(p,nd,gt): [nr for nr in g2n[nd] if (p,nr) in pMember.pnr and nr in g2t[gt] and nr not in mTEPES.eh] for p in mTEPES.p for nd in mTEPES.nd for gt in mTEPES.gt}
+    pNodeTechRE = {(p,nd,rt): [re for re in r2n[nd] if (p,re) in pMember.pre and re in r2r[rt]                        ] for p in mTEPES.p for nd in mTEPES.nd for rt in mTEPES.rt}
+    pNodeTechEH = {(p,nd,et): [eh for eh in e2n[nd] if (p,eh) in pMember.peh and eh in e2e[et]                        ] for p in mTEPES.p for nd in mTEPES.nd for et in mTEPES.et}
 
     if sum(1 for nr in mTEPES.nr if nr not in mTEPES.eh):
         OutputResults01 = pd.Series(data=[ sum(pOut[p,sc,n,nr]*pDur[p,sc,n] for nr in pNodeTechNR[p,nd,gt]) for p,sc,n,ar,nd,gt in sPSNARNDGT], index=pd.Index(sPSNARNDGT)).to_frame(name='Generation'     ).reset_index().pivot_table(index=['level_0','level_1','level_2','level_3','level_4'], columns='level_5', values='Generation' , aggfunc='sum')
@@ -514,21 +530,21 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
         OutputResults04 = pd.Series(data=[-sum(pChg[p,sc,n,eh]*pDur[p,sc,n] for eh in pNodeTechEH[p,nd,et]) for p,sc,n,ar,nd,et in sPSNARNDET], index=pd.Index(sPSNARNDET)).to_frame(name='Consumption'    ).reset_index().pivot_table(index=['level_0','level_1','level_2','level_3','level_4'], columns='level_5', values='Consumption', aggfunc='sum').rename(columns={et: et+str(' -') for et in mTEPES.et})
     OutputResults05     = pd.Series(data=[     OptModel.vENS           [p,sc,n,nd      ]()*pDur[p,sc,n]                                                                                      for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='EnergyNotServed')
     OutputResults06     = pd.Series(data=[-  mTEPES.pDemandElec        [p,sc,n,nd      ]()*pDur[p,sc,n]                                                                                      for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='EnergyDemand'   )
-    OutputResults07     = pd.Series(data=[-sum(OptModel.vFlowElec      [p,sc,n,nd,nf,cc]()*pDur[p,sc,n] for nf,cc in lout [nd] if (p,nd,nf,cc) in mTEPES.pla                               ) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='EnergyFlowOut'  )
+    OutputResults07     = pd.Series(data=[-sum(OptModel.vFlowElec      [p,sc,n,nd,nf,cc]()*pDur[p,sc,n] for nf,cc in lout [nd] if (p,nd,nf,cc) in pMember.pla                               ) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='EnergyFlowOut'  )
     # Under AC the loss lives INSIDE the pair (vFlowElec, vFlowElecBck) — eBalanceElecAC carries no separate loss term for an AC branch — so the
     # arriving energy is -vFlowElecBck and the loss must not be subtracted a second time. Taking the sending-end value and then also subtracting
     # vLineLosses at both ends leaves oT_Result_BalanceEnergyPerNode / PerTech / PerArea short by roughly the total AC losses. HVDC links keep the DC
     # treatment: sending-end flow with the loss factor accounted separately.
     if mTEPES.pIndACPowerFlow():
-        OutputResults08 = pd.Series(data=[(-sum(OptModel.vFlowElecBck  [p,sc,n,ni,nd,cc]()                                     for ni,cc in lin  [nd] if (p,ni,nd,cc) in mTEPES.pla and (ni,nd,cc) in mTEPES.laa)
-                                           +sum(OptModel.vFlowElec     [p,sc,n,ni,nd,cc]()                                     for ni,cc in lin  [nd] if (p,ni,nd,cc) in mTEPES.pla and (ni,nd,cc) in mTEPES.lad))*pDur[p,sc,n] for p,sc,n,ar,nd in sPSNARND], index=pd.Index(sPSNARND)).to_frame(name='EnergyFlowIn'   )
+        OutputResults08 = pd.Series(data=[(-sum(OptModel.vFlowElecBck  [p,sc,n,ni,nd,cc]()                                     for ni,cc in lin  [nd] if (p,ni,nd,cc) in pMember.pla and (ni,nd,cc) in pMember.laa)
+                                           +sum(OptModel.vFlowElec     [p,sc,n,ni,nd,cc]()                                     for ni,cc in lin  [nd] if (p,ni,nd,cc) in pMember.pla and (ni,nd,cc) in pMember.lad))*pDur[p,sc,n] for p,sc,n,ar,nd in sPSNARND], index=pd.Index(sPSNARND)).to_frame(name='EnergyFlowIn'   )
     else:
-        OutputResults08 = pd.Series(data=[ sum(OptModel.vFlowElec      [p,sc,n,ni,nd,cc]()*pDur[p,sc,n] for ni,cc in lin  [nd] if (p,ni,nd,cc) in mTEPES.pla                             ) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='EnergyFlowIn'   )
+        OutputResults08 = pd.Series(data=[ sum(OptModel.vFlowElec      [p,sc,n,ni,nd,cc]()*pDur[p,sc,n] for ni,cc in lin  [nd] if (p,ni,nd,cc) in pMember.pla                             ) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='EnergyFlowIn'   )
     if mTEPES.ll:
         # only branches whose loss is NOT already inside the reported flows, i.e. the DC ones once AC is on
         _lossOK = (lambda la: la in mTEPES.lad) if mTEPES.pIndACPowerFlow() else (lambda la: True)
-        OutputResults09 = pd.Series(data=[-sum(OptModel.vLineLosses    [p,sc,n,nd,nf,cc]()*pDur[p,sc,n] for nf,cc in loutl[nd] if (p,nd,nf,cc) in mTEPES.pla and _lossOK((nd,nf,cc))     ) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='LineLossesOut'  )
-        OutputResults10 = pd.Series(data=[-sum(OptModel.vLineLosses    [p,sc,n,ni,nd,cc]()*pDur[p,sc,n] for ni,cc in linl [nd] if (p,ni,nd,cc) in mTEPES.pla and _lossOK((ni,nd,cc))     ) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='LineLossesIn'   )
+        OutputResults09 = pd.Series(data=[-sum(OptModel.vLineLosses    [p,sc,n,nd,nf,cc]()*pDur[p,sc,n] for nf,cc in loutl[nd] if (p,nd,nf,cc) in pMember.pla and _lossOK((nd,nf,cc))     ) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='LineLossesOut'  )
+        OutputResults10 = pd.Series(data=[-sum(OptModel.vLineLosses    [p,sc,n,ni,nd,cc]()*pDur[p,sc,n] for ni,cc in linl [nd] if (p,ni,nd,cc) in pMember.pla and _lossOK((ni,nd,cc))     ) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='LineLossesIn'   )
 
     # A shunt with a non-zero conductance draws active power and eBalanceElecAC carries that term, so the report needs it too or the rows sum to the
     # shunt draw instead of to zero. The variable only exists when some device actually has a conductance, which is why this is conditional.
@@ -537,7 +553,7 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
         pShuntAt = defaultdict(list)
         for nd, sh in mTEPES.n2sh:
             pShuntAt[nd].append(sh)
-        OutputResults11 = pd.Series(data=[sum(OptModel.vPShunt[p,sc,n,sh]() for sh in pShuntAt[nd] if (p,sc,n,sh) in mTEPES.psnsh)*pDur[p,sc,n] for p,sc,n,ar,nd in sPSNARND], index=pd.Index(sPSNARND)).to_frame(name='ShuntDraw'      )
+        OutputResults11 = pd.Series(data=[sum(OptModel.vPShunt[p,sc,n,sh]() for sh in pShuntAt[nd] if (p,sc,n,sh) in pMember.psnsh)*pDur[p,sc,n] for p,sc,n,ar,nd in sPSNARND], index=pd.Index(sPSNARND)).to_frame(name='ShuntDraw'      )
 
     OutputResults = pd.DataFrame()
     # Check if there are any non-RES generators
@@ -564,7 +580,7 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
     OutputStacked.pivot_table(index=['level_0','level_1'                    ,'level_5'], columns='level_3', values=0, aggfunc='sum').rename_axis(['Period', 'Scenario'             , 'Technology'  ], axis=0).oT.write(f'{_path}/oT_Result_BalanceEnergyPerArea_{CaseName}.csv', sep=',')
 
     #%% outputting the demand and the LSRMC of electricity
-    sPSSTNARND    = [(p,sc,st,n,ar,nd) for p,sc,st,n,ar,nd in mTEPES.s2n*mTEPES.arnd if pNodeHasBalanceElec[p,nd] and (p,sc,n) in mTEPES.psn]
+    sPSSTNARND    = [(p,sc,st,n,ar,nd) for p,sc,st,n,ar,nd in mTEPES.s2n*mTEPES.arnd if pNodeHasBalanceElec[p,nd] and (p,sc,n) in pMember.psn]
 
     pHasRampReserveUp = hasattr(mTEPES, 'pRampReserveUp') and any(mTEPES.pRampReserveUp[idx] for idx in mTEPES.pRampReserveUp)
     pHasRampReserveDw = hasattr(mTEPES, 'pRampReserveDw') and any(mTEPES.pRampReserveDw[idx] for idx in mTEPES.pRampReserveDw)
@@ -573,46 +589,47 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
 
     if pHasDuals:
         # evaluate each eBalanceElec dual price once: the series below used to re-format the same f-string and redo the same Param calls and divisions per element
-        pBalanceDualVal     = {(p,sc,st,n,nd): mTEPES.pDuals[f"eBalanceElec_{p}_{sc}_{st}('{n}', '{nd}')"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n] for p,sc,st,n in mTEPES.s2n if (p,sc,n) in mTEPES.psn for nd in mTEPES.nd if pNodeHasBalanceElec[p,nd]}
+        pBalanceDualVal     = {(p,sc,st,n,nd): mTEPES.pDuals[f"eBalanceElec_{p}_{sc}_{st}('{n}', '{nd}')"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n] for p,sc,st,n in mTEPES.s2n if (p,sc,n) in pMember.psn for nd in mTEPES.nd if pNodeHasBalanceElec[p,nd]}
         # keep the LSRMC under its own name: concatenating the energy balance by mistake writes GWh into a price file. The duplicate series that was
         # rebuilt here under the old name OutputResults was never read again and is gone
         LSRMCElec           = pd.Series(data=[pBalanceDualVal[p,sc,st,n,nd] for p,sc,st,n,ar,nd in sPSSTNARND], index=pd.Index(sPSSTNARND))
         LSRMCElec          *= 1e3
         LSRMCElec.index     = LSRMCElec.index.droplevel(2)
 
-    # generate the sets for the different generator types
+    # generate the sets for the different generator types, and the generation of each unit at its node in MWh. The generation was built as three
+    # per-type tables (non-RES without storage, RES, storage and hydro) pivoted to one column per unit, stacked back and joined on the units of
+    # sPSNARNDG; on RTS-GMLC_6y that round trip took most of the time of this function. It is now computed per unit directly, the per-type terms
+    # added in the same order, so the file is unchanged. The type tests depend on (p,g) only and are answered once per period and unit.
+    pUnitTypes = {(p,g): ((p,g) in pMember.pg, (p,g) in pMember.pnr and g not in mTEPES.eh, (p,g) in pMember.pre, (p,g) in pMember.peh) for p in mTEPES.p for g in mTEPES.g}
     sPSNARNDG  = []
-    sPSNARNDNR = []
-    sPSNARNDRE = []
     sPSNARNDEH = []
+    pGenMWh    = []
     for p,sc,n,ar,nd in sPSNARND:
         for g in g2n.get(nd,[]):
-            if (p,g) in mTEPES.pg:
+            pInG, pInNR, pInRE, pInEH = pUnitTypes[p,g]
+            if pInG:
                 sPSNARNDG.append((p,sc,n,ar,nd,g))
-            if (p,g) in mTEPES.pnr and g not in mTEPES.eh:
-                sPSNARNDNR.append((p,sc,n,ar,nd,g))
-            if (p,g) in mTEPES.pre:
-                sPSNARNDRE.append((p,sc,n,ar,nd,g))
-            if (p,g) in mTEPES.peh:
+                pTerm = pOut[p,sc,n,g]*pDur[p,sc,n]
+                pVal  = None
+                for pIn in (pInNR, pInRE, pInEH):
+                    if pIn:
+                        pVal = pTerm*1e3 if pVal is None else pVal + pTerm*1e3
+                pGenMWh.append(float('nan') if pVal is None else pVal)
+            if pInEH:
                 sPSNARNDEH.append((p,sc,n,ar,nd,g))
 
     #%% outputting the generator power output
-    if sum(1 for nr in mTEPES.nr if nr not in mTEPES.eh):
-        OutputResults01 = pd.Series(data=[    pOut[p,sc,n,nr]*pDur[p,sc,n]                                                                                   for p,sc,n,ar,nd,nr in sPSNARNDNR], index=pd.Index(sPSNARNDNR)).to_frame(name='Generation'     ).reset_index().pivot_table(index=['level_0','level_1','level_2','level_3','level_4'], columns='level_5', values='Generation' , aggfunc='sum')
-    if mTEPES.re:
-        OutputResults02 = pd.Series(data=[    pOut[p,sc,n,re]*pDur[p,sc,n]                                                                                   for p,sc,n,ar,nd,re in sPSNARNDRE], index=pd.Index(sPSNARNDRE)).to_frame(name='Generation'     ).reset_index().pivot_table(index=['level_0','level_1','level_2','level_3','level_4'], columns='level_5', values='Generation' , aggfunc='sum')
     if mTEPES.eh:
-        OutputResults03 = pd.Series(data=[    pOut[p,sc,n,eh]*pDur[p,sc,n]                                                                                   for p,sc,n,ar,nd,eh in sPSNARNDEH], index=pd.Index(sPSNARNDEH)).to_frame(name='Generation'     ).reset_index().pivot_table(index=['level_0','level_1','level_2','level_3','level_4'], columns='level_5', values='Generation' , aggfunc='sum')
         OutputResults04 = pd.Series(data=[   -pChg[p,sc,n,eh]*pDur[p,sc,n]                                                                                   for p,sc,n,ar,nd,eh in sPSNARNDEH], index=pd.Index(sPSNARNDEH)).to_frame(name='Consumption'    ).reset_index().pivot_table(index=['level_0','level_1','level_2','level_3','level_4'], columns='level_5', values='Consumption', aggfunc='sum').rename(columns={et: et+str(' -') for et in mTEPES.et})
     # OutputResults05 (EnergyNotServed) and OutputResults08 (EnergyFlowIn) used to be rebuilt here and were never read again: the two
-    # frames written below take 04, 06, 09 and 10, and the generation block takes 01, 02 and 03. Two full passes over sPSNARND removed.
+    # frames written below take 04, 06, 09 and 10, and the generation block takes pGenMWh. Two full passes over sPSNARND removed.
     OutputResults06     = pd.Series(data=[   -mTEPES.pDemandElec      [p,sc,n,nd      ]()*pDur[p,sc,n]                                                       for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='EnergyDemand'   )
     if mTEPES.ll:
         # same reason as the balance-report pair above: under AC the loss is already inside vFlowElec/vFlowElecBck, so adding vLineLosses again
         # overstates the demand column of oT_Result_MarketResultsDemand and therefore the demand payment computed from it and the LSRMC
         _lossOK2 = (lambda la: la in mTEPES.lad) if mTEPES.pIndACPowerFlow() else (lambda la: True)
-        OutputResults09 = pd.Series(data=[-sum(OptModel.vLineLosses   [p,sc,n,nd,nf,cc]()*pDur[p,sc,n] for nf,cc in loutl[nd] if (p,nd,nf,cc) in mTEPES.pla and _lossOK2((nd,nf,cc))) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='LineLossesOut'  )
-        OutputResults10 = pd.Series(data=[-sum(OptModel.vLineLosses   [p,sc,n,ni,nd,cc]()*pDur[p,sc,n] for ni,cc in linl [nd] if (p,ni,nd,cc) in mTEPES.pla and _lossOK2((ni,nd,cc))) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='LineLossesIn'   )
+        OutputResults09 = pd.Series(data=[-sum(OptModel.vLineLosses   [p,sc,n,nd,nf,cc]()*pDur[p,sc,n] for nf,cc in loutl[nd] if (p,nd,nf,cc) in pMember.pla and _lossOK2((nd,nf,cc))) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='LineLossesOut'  )
+        OutputResults10 = pd.Series(data=[-sum(OptModel.vLineLosses   [p,sc,n,ni,nd,cc]()*pDur[p,sc,n] for ni,cc in linl [nd] if (p,ni,nd,cc) in pMember.pla and _lossOK2((ni,nd,cc))) for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='LineLossesIn'   )
 
     MarketResultsDem     = pd.DataFrame()
     if mTEPES.eh:
@@ -626,28 +643,13 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
         MarketResultsDem = pd.concat([MarketResultsDem.sum(axis=1), LSRMCElec], axis=1)
         MarketResultsDem.stack().reset_index().pivot_table(index=['level_0','level_1','level_2','level_3','level_4'], columns='level_5', values=0, aggfunc='sum').rename_axis(['Period', 'Scenario', 'LoadLevel', 'Area', 'Node'], axis=0).rename(columns={0: 'Demand [MWh]', 1: 'LSRMC [EUR/MWh]'}, inplace=False).oT.write(f'{_path}/oT_Result_MarketResultsDemand_{CaseName}.csv', sep=',')
 
-    MarketResultsGen     = pd.DataFrame()
-    # Check if there are non-RES generators
-    if sum(1 for nr in mTEPES.nr if nr not in mTEPES.eh):
-        MarketResultsGen = pd.concat([MarketResultsGen, OutputResults01], axis=1)
-    if mTEPES.re:
-        MarketResultsGen = pd.concat([MarketResultsGen, OutputResults02], axis=1)
-    if mTEPES.eh:
-        MarketResultsGen = pd.concat([MarketResultsGen, OutputResults03], axis=1)
-
-    OutputResults11 = pd.Series(data=[(OptModel.vTotalOutput[p,sc,n,g].ub*OptModel.vGenerationInvest[p,g]() - OptModel.vTotalOutput[p,sc,n,g]())*pDur[p,sc,n] if g in mTEPES.re and g     in mTEPES.gc else
+    OutputResults11 = [(OptModel.vTotalOutput[p,sc,n,g].ub*OptModel.vGenerationInvest[p,g]() - OptModel.vTotalOutput[p,sc,n,g]())*pDur[p,sc,n] if g in mTEPES.re and g     in mTEPES.gc else
                                       (OptModel.vTotalOutput[p,sc,n,g].ub                                   - OptModel.vTotalOutput[p,sc,n,g]())*pDur[p,sc,n] if g in mTEPES.re and g not in mTEPES.gc else
-                                       OptModel.vESSSpillage[p,sc,n,g]()                                                                                                             if g in mTEPES.es else 0.0 for p,sc,n,ar,nd,g in sPSNARNDG], index=pd.Index(sPSNARNDG))
-    OutputResults12 = pd.Series(data=[ OptModel.vTotalOutput    [p,sc,n,g]()*pDur[p,sc,n]*mTEPES.pEmissionRate[g]/1e3                                         if g not in mTEPES.bo else
-                                       OptModel.vTotalOutputHeat[p,sc,n,g]()*pDur[p,sc,n]*mTEPES.pEmissionRate[g]/1e3                                                                    for p,sc,n,ar,nd,g in sPSNARNDG], index=pd.Index(sPSNARNDG))
+                                       OptModel.vESSSpillage[p,sc,n,g]()                                                                                                             if g in mTEPES.es else 0.0 for p,sc,n,ar,nd,g in sPSNARNDG]
+    OutputResults12 = [ OptModel.vTotalOutput    [p,sc,n,g]()*pDur[p,sc,n]*mTEPES.pEmissionRate[g]/1e3                                         if g not in mTEPES.bo else
+                                       OptModel.vTotalOutputHeat[p,sc,n,g]()*pDur[p,sc,n]*mTEPES.pEmissionRate[g]/1e3                                                                    for p,sc,n,ar,nd,g in sPSNARNDG]
 
-    OutputResults11.index = [idx[:6] for idx in OutputResults11.index]
-    OutputResults12.index = [idx[:6] for idx in OutputResults12.index]
-
-    MarketResultsGen *= 1e3
-    if MarketResultsGen.columns.duplicated().any():
-        MarketResultsGen = MarketResultsGen.T.groupby(level=0).sum().T
-    MarketResultsGen = pd.concat([MarketResultsGen.stack(), OutputResults11, OutputResults12], axis=1)
+    MarketResultsGen = pd.DataFrame({0: pGenMWh, 1: OutputResults11, 2: OutputResults12}, index=pd.MultiIndex.from_tuples(sPSNARNDG))
     MarketResultsGen.reset_index().pivot_table(index=['level_0','level_1','level_2','level_3','level_4','level_5']).rename_axis(['Period', 'Scenario', 'LoadLevel', 'Area', 'Node', 'Generator'], axis=0).rename(columns={0: 'Generation [MWh]', 1: 'Curtailment [MWh]', 2: 'Emissions [MtCO2]'}, inplace=False).oT.write(f'{_path}/oT_Result_MarketResultsGeneration_{CaseName}.csv', sep=',')
 
     # df=OutputResults.stack().rename_axis(['Period', 'Scenario', 'LoadLevel', 'Area', 'Node', 'Technology'], axis=0).reset_index()
@@ -755,7 +757,7 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
                                 OutputResults9.append(OutputResults5)
                                 OutputResults5 = Transformation1(OutputResults5, 'Operating Reserve Cost Consumption')
 
-                    sPSNND = [(p,sc,n,nd) for p,sc,n,nd in mTEPES.psnnd if (nd,ar) in mTEPES.ndar]
+                    sPSNND = [(p,sc,n,nd) for p,sc,n,nd in mTEPES.psnnd if (nd,ar) in pMember.ndar]
                     if sPSNND:
                         OutputResults7 =         pd.Series(data=[pScenFactor[p,sc] * pDur[p,sc,n] * mTEPES.pENSCost() * OptModel.vENS[p,sc,n,nd]() for p,sc,n,nd in sPSNND], index=pd.Index(sPSNND))
                         OutputResults9.append(OutputResults7)
@@ -773,7 +775,7 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
                     # average operation cost in EUR/MWh: undo pScenFactor (discounted weight x scenario probability, as MEUR/year does in the
                     # CostSummary above) and divide by the energy demanded by the nodes of the area at each load level, demand [GW] x duration [h];
                     # the 1e3 factor turns MEUR/GWh into EUR/MWh, and a load level without area demand yields an empty cell
-                    AreaNodes      = [nd for nd in mTEPES.nd if (nd,ar) in mTEPES.ndar]
+                    AreaNodes      = [nd for nd in mTEPES.nd if (nd,ar) in pMember.ndar]
                     pAreaEnergy    = pd.Series(data=[sum(mTEPES.pDemandElec[p,sc,n,nd]() for nd in AreaNodes) * pDur[p,sc,n] for p,sc,n in OutputResults9.index], index=OutputResults9.index)
                     OutputResults9['EUR/MWh'] = OutputResults9['EUR/MWh'] / [pScenFactor[p,sc] for p,sc,n in OutputResults9.index] / pAreaEnergy.where(pAreaEnergy != 0.0) * 1e3
                     OutputResults9.reset_index().rename(columns={'level_0': 'Period', 'level_1': 'Scenario', 'level_2': 'LoadLevel'}).oT.write(f'{_path}/oT_Result_AverageVariableCost_{CaseName}_{ar}.csv', sep=',', index=False)
@@ -781,8 +783,8 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
     # tolerance to avoid division by 0
     pMinMeanOutput = 1e-10
 
-    sPSSTNG               = [(p,sc,st,n,   g) for p,sc,st,n,   g in mTEPES.s2n*mTEPES.g   if (p,sc,n,g) in mTEPES.psng]
-    sPSSTNNDG             = [(p,sc,st,n,nd,g) for p,sc,st,n,nd,g in mTEPES.s2n*mTEPES.n2g if (p,sc,n,g) in mTEPES.psng]
+    sPSSTNG               = [(p,sc,st,n,   g) for p,sc,st,n,   g in mTEPES.s2n*mTEPES.g   if (p,sc,n,g) in pMember.psng]
+    sPSSTNNDG             = [(p,sc,st,n,nd,g) for p,sc,st,n,nd,g in mTEPES.s2n*mTEPES.n2g if (p,sc,n,g) in pMember.psng]
     # every other revenue series below leaves a zero series behind when its guard is false; these two did not, and the cost-recovery block at the end reads them whenever there are candidate units
     GenRev                = pd.Series(data=[0.0 for gc in mTEPES.gc], index=mTEPES.gc, dtype='float64')
     ChargeRev             = pd.Series(data=[0.0 for gc in mTEPES.gc], index=mTEPES.gc, dtype='float64')
@@ -797,8 +799,8 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
         OutputResults.to_frame(name='EUR/MWh').reset_index().pivot_table(index=['level_0','level_1','level_3'], columns='level_5', values='EUR/MWh').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_GenerationCapturedSRMC_{CaseName}.csv', sep=',')
 
         if mTEPES.eh:
-            sPSSTNES      = [(p,sc,st,n,   eh) for p,sc,st,n,   eh in mTEPES.s2n*mTEPES.eh  if (p,sc,n,eh) in mTEPES.psneh]
-            sPSSTNNDEH    = [(p,sc,st,n,nd,eh) for p,sc,st,n,nd,eh in mTEPES.s2n*mTEPES.n2g if (p,sc,n,eh) in mTEPES.psneh]
+            sPSSTNES      = [(p,sc,st,n,   eh) for p,sc,st,n,   eh in mTEPES.s2n*mTEPES.eh  if (p,sc,n,eh) in pMember.psneh]
+            sPSSTNNDEH    = [(p,sc,st,n,nd,eh) for p,sc,st,n,nd,eh in mTEPES.s2n*mTEPES.n2g if (p,sc,n,eh) in pMember.psneh]
             OutputResults = pd.Series(data=[-pBalanceDualVal[p,sc,st,n,nd]*pChg[p,sc,n,eh] for p,sc,st,n,nd,eh in sPSSTNNDEH], index=pd.Index(sPSSTNNDEH))
             MeanOutput    = pd.Series(data=[pChg[p,sc,n,eh] for p,sc,st,n,eh in sPSSTNES], index=pd.Index(sPSSTNES)).groupby(level=4).mean()
             MeanOutput    = MeanOutput.where(MeanOutput > pMinMeanOutput) * 1e-3
@@ -813,10 +815,10 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
             ChargeRev = []
             # gc units that belong to some ESS technology: the two set comprehensions below only need the yes/no answer, and asking it once per tuple over mTEPES.ot both costs and risks emitting the same tuple twice
             pGcInESSTech           = {gc for ot in mTEPES.ot for gc in o2e[ot]}
-            sPSSTNNDGC1            = [(p,sc,st,n,nd,gc) for p,sc,st,n,nd,gc in mTEPES.s2n*mTEPES.n2g if (p,sc,n,gc) in mTEPES.psngc]
+            sPSSTNNDGC1            = [(p,sc,st,n,nd,gc) for p,sc,st,n,nd,gc in mTEPES.s2n*mTEPES.n2g if (p,sc,n,gc) in pMember.psngc]
             OutputToGenRev         = pd.Series(data=[pBalanceDualVal[p,sc,st,n,nd]*pOut[p,sc,n,gc] for p,sc,st,n,nd,gc in sPSSTNNDGC1], index=pd.Index(sPSSTNNDGC1))
             GenRev.append(OutputToGenRev)
-            sPSSTNNDGC2            = [(p,sc,st,n,nd,gc) for p,sc,st,n,nd,gc in sPSSTNNDGC1 if (p,sc,n,gc) in mTEPES.psngc and gc in pGcInESSTech]
+            sPSSTNNDGC2            = [(p,sc,st,n,nd,gc) for p,sc,st,n,nd,gc in sPSSTNNDGC1 if (p,sc,n,gc) in pMember.psngc and gc in pGcInESSTech]
             if sPSSTNNDGC2:
                 OutputChargeRevESS = pd.Series(data=[pBalanceDualVal[p,sc,st,n,nd]*pChg[p,sc,n,gc] for p,sc,st,n,nd,gc in sPSSTNNDGC2], index=pd.Index(sPSSTNNDGC2))
                 ChargeRev.append(OutputChargeRevESS)
@@ -841,8 +843,8 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
                 ChargeRev     = pd.Series(data=[0.0 for gc in mTEPES.gc], index=mTEPES.gc, dtype='float64')
 
         if (mTEPES.gc or mTEPES.gd) and sum(mTEPES.pReserveMargin[:,:]()):
-            pExistingFirmCapacity = {(p, ar): sum(mTEPES.pNameplateMaxPowerElec[g] * mTEPES.pAvailability[g]() for g in g2a[ar] if (p,g) in mTEPES.pg and g not in mTEPES.gc and g not in mTEPES.gd) for p in mTEPES.p for ar in mTEPES.ar}
-            sPSSTARGC             = [(p,sc,st,ar,gc) for p,sc,st,ar,gc in mTEPES.ps*mTEPES.st*mTEPES.ar*mTEPES.gc if gc in g2a[ar] and (p,gc) in mTEPES.pgc and mTEPES.pReserveMargin[p,ar]() and st == mTEPES.Last_st and pExistingFirmCapacity[p,ar] <=mTEPES.pDemandElecPeak[p,ar] * mTEPES.pReserveMargin[p,ar]()]
+            pExistingFirmCapacity = {(p, ar): sum(mTEPES.pNameplateMaxPowerElec[g] * mTEPES.pAvailability[g]() for g in g2a[ar] if (p,g) in pMember.pg and g not in mTEPES.gc and g not in mTEPES.gd) for p in mTEPES.p for ar in mTEPES.ar}
+            sPSSTARGC             = [(p,sc,st,ar,gc) for p,sc,st,ar,gc in mTEPES.ps*mTEPES.st*mTEPES.ar*mTEPES.gc if gc in g2a[ar] and (p,gc) in pMember.pgc and mTEPES.pReserveMargin[p,ar]() and st == mTEPES.Last_st and pExistingFirmCapacity[p,ar] <=mTEPES.pDemandElecPeak[p,ar] * mTEPES.pReserveMargin[p,ar]()]
             OutputToResRev        = pd.Series(data=[mTEPES.pDuals[f'eAdequacyReserveMarginElec_{p}_{sc}_{st}{ar}']/mTEPES.pPeriodProb[p,sc]()*mTEPES.pNameplateMaxPowerElec[gc]*mTEPES.pAvailability[gc]() for p,sc,st,ar,gc in sPSSTARGC], index=pd.Index(sPSSTARGC))
             ResRev                = pd.Series(data=[0.0 for gc in mTEPES.gc], index=mTEPES.gc, dtype='float64')
             if sPSSTARGC:
@@ -854,17 +856,17 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
             ResRev = pd.Series(data=[0.0 for gc in mTEPES.gc], index=mTEPES.gc, dtype='float64')
 
         if pHasOperReserveUp and pHasReserveOffer:
-            sPSSTNARNR        = [(p,sc,st,n,ar,nr) for p,sc,st,n,ar,nr in mTEPES.s2n*mTEPES.ar*mTEPES.nr if nr in g2a[ar] and mTEPES.pOperReserveUp[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,nr) in mTEPES.psnnr]
+            sPSSTNARNR        = [(p,sc,st,n,ar,nr) for p,sc,st,n,ar,nr in mTEPES.s2n*mTEPES.ar*mTEPES.nr if nr in g2a[ar] and mTEPES.pOperReserveUp[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,nr) in pMember.psnnr]
             if sPSSTNARNR:
                 OutputResults = pd.Series(data=[mTEPES.pDuals[f"eOperReserveUp_{p}_{sc}_{st}('{n}', '{ar}')"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*OptModel.vReserveUp   [p,sc,n,nr]() for p,sc,st,n,ar,nr in sPSSTNARNR], index=pd.Index(sPSSTNARNR))
                 OutputResults.to_frame(name='MEUR').reset_index().pivot_table(index=['level_0','level_1','level_3'], columns='level_5', values='MEUR').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_RevenueGenOperatingReserveUp_{CaseName}.csv', sep=',')
 
-            sPSSTNARES        = [(p,sc,st,n,ar,eh) for p,sc,st,n,ar,eh in mTEPES.s2n*mTEPES.ar*mTEPES.eh if eh in g2a[ar] and mTEPES.pOperReserveUp[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,eh) in mTEPES.psnehc]
+            sPSSTNARES        = [(p,sc,st,n,ar,eh) for p,sc,st,n,ar,eh in mTEPES.s2n*mTEPES.ar*mTEPES.eh if eh in g2a[ar] and mTEPES.pOperReserveUp[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,eh) in pMember.psnehc]
             if sPSSTNARES:
                 OutputResults = pd.Series(data=[mTEPES.pDuals[f"eOperReserveUp_{p}_{sc}_{st}('{n}', '{ar}')"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*OptModel.vESSReserveUp[p,sc,n,eh]() for p,sc,st,n,ar,eh in sPSSTNARES], index=pd.Index(sPSSTNARES))
                 OutputResults.to_frame(name='MEUR').reset_index().pivot_table(index=['level_0','level_1','level_3'], columns='level_5', values='MEUR').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_RevenueConOperatingReserveUp_{CaseName}.csv', sep=',')
 
-            sPSSTNAREC        = [(p,sc,st,n,ar,ec) for p,sc,st,n,ar,ec in mTEPES.s2n*mTEPES.ar*mTEPES.ec if ec in g2a[ar] and mTEPES.pOperReserveUp[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,ec) in mTEPES.psnec]
+            sPSSTNAREC        = [(p,sc,st,n,ar,ec) for p,sc,st,n,ar,ec in mTEPES.s2n*mTEPES.ar*mTEPES.ec if ec in g2a[ar] and mTEPES.pOperReserveUp[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,ec) in pMember.psnec]
             if sPSSTNAREC:
                 OutputResults = pd.Series(data=[mTEPES.pDuals[f"eOperReserveUp_{p}_{sc}_{st}('{n}', '{ar}')"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*(OptModel.vReserveUp[p,sc,n,ec]()+OptModel.vESSReserveUp[p,sc,n,ec]()) for p,sc,st,n,ar,ec in sPSSTNAREC], index=pd.Index(sPSSTNAREC), dtype='float64')
                 OutputToUpRev = OutputResults.to_frame('MEUR').reset_index().pivot_table(index=['level_0','level_1','level_3'], columns='level_5', values='MEUR').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).sum(axis=0)
@@ -877,17 +879,17 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
             UpRev             = pd.Series(data=[0.0 for gc in mTEPES.gc], index=mTEPES.gc, dtype='float64')
 
         if pHasOperReserveDw and pHasReserveOffer:
-            sPSSTNARNR        = [(p,sc,st,n,ar,nr) for p,sc,st,n,ar,nr in mTEPES.s2n*mTEPES.ar*mTEPES.nr if nr in g2a[ar] and mTEPES.pOperReserveDw[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,nr) in mTEPES.psnnr]
+            sPSSTNARNR        = [(p,sc,st,n,ar,nr) for p,sc,st,n,ar,nr in mTEPES.s2n*mTEPES.ar*mTEPES.nr if nr in g2a[ar] and mTEPES.pOperReserveDw[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,nr) in pMember.psnnr]
             if sPSSTNARNR:
                 OutputResults = pd.Series(data=[mTEPES.pDuals[f"eOperReserveDw_{p}_{sc}_{st}('{n}', '{ar}')"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*OptModel.vReserveDown   [p,sc,n,nr]() for p,sc,st,n,ar,nr in sPSSTNARNR], index=pd.Index(sPSSTNARNR))
                 OutputResults.to_frame(name='MEUR').reset_index().pivot_table(index=['level_0','level_1','level_3'], columns='level_5', values='MEUR').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_RevenueGenOperatingReserveDown_{CaseName}.csv', sep=',')
 
-            sPSSTNARES        = [(p,sc,st,n,ar,eh) for p,sc,st,n,ar,eh in mTEPES.s2n*mTEPES.ar*mTEPES.eh if eh in g2a[ar] and mTEPES.pOperReserveDw[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,eh) in mTEPES.psnehc]
+            sPSSTNARES        = [(p,sc,st,n,ar,eh) for p,sc,st,n,ar,eh in mTEPES.s2n*mTEPES.ar*mTEPES.eh if eh in g2a[ar] and mTEPES.pOperReserveDw[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,eh) in pMember.psnehc]
             if sPSSTNARES:
                 OutputResults = pd.Series(data=[mTEPES.pDuals[f"eOperReserveDw_{p}_{sc}_{st}('{n}', '{ar}')"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*OptModel.vESSReserveDown[p,sc,n,eh]() for p,sc,st,n,ar,eh in sPSSTNARES], index=pd.Index(sPSSTNARES))
                 OutputResults.to_frame(name='MEUR').reset_index().pivot_table(index=['level_0','level_1','level_3'], columns='level_5', values='MEUR').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_RevenueConOperatingReserveDown_{CaseName}.csv', sep=',')
 
-            sPSSTNAREC        = [(p,sc,st,n,ar,ec) for p,sc,st,n,ar,ec in mTEPES.s2n*mTEPES.ar*mTEPES.ec if ec in g2a[ar] and mTEPES.pOperReserveDw[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,ec) in mTEPES.psnec]
+            sPSSTNAREC        = [(p,sc,st,n,ar,ec) for p,sc,st,n,ar,ec in mTEPES.s2n*mTEPES.ar*mTEPES.ec if ec in g2a[ar] and mTEPES.pOperReserveDw[p,sc,n,ar] and pRsrvOfferArea[p,ar] and (p,sc,n,ec) in pMember.psnec]
             if sPSSTNAREC:
                 OutputResults = pd.Series(data=[mTEPES.pDuals[f"eOperReserveDw_{p}_{sc}_{st}('{n}', '{ar}')"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*(OptModel.vReserveDown[p,sc,n,ec]()+OptModel.vESSReserveDown[p,sc,n,ec]()) for p,sc,st,n,ar,ec in sPSSTNAREC], index=pd.Index(sPSSTNAREC), dtype='float64')
                 OutputToDwRev = OutputResults.to_frame('MEUR').reset_index().pivot_table(index=['level_0','level_1','level_3'], columns='level_5', values='MEUR').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).sum(axis=0)
@@ -902,17 +904,17 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
         # the ramp reserve requirement depends on (p,sc,n) only: summing it again for every unit costs |nr| (or |ec|) times more than it should
         if mTEPES.pIndRampReserves() and pHasRampReserveUp:
             pRampReserveUpPSN = {(p,sc,n): sum(mTEPES.pRampReserveUp[p,sc,n,ar] for ar in mTEPES.ar) for p,sc,n in mTEPES.psn}
-            sPSSTNNR          = [(p,sc,st,n,nr) for p,sc,st,n,nr in mTEPES.s2n*mTEPES.nr if pRampReserveUpPSN[p,sc,n] and (p,sc,n,nr) in mTEPES.psnnr]
+            sPSSTNNR          = [(p,sc,st,n,nr) for p,sc,st,n,nr in mTEPES.s2n*mTEPES.nr if pRampReserveUpPSN[p,sc,n] and (p,sc,n,nr) in pMember.psnnr]
             if sPSSTNNR:
                 OutputResults = pd.Series(data=[mTEPES.pDuals[f"eSystemRampUp_{p}_{sc}_{st}{n}"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*OptModel.vRampReserveUp[p,sc,n,nr]() for p,sc,st,n,nr in sPSSTNNR], index=pd.Index(sPSSTNNR))
                 OutputResults.to_frame(name='MEUR').reset_index().pivot_table(index=['level_0','level_1','level_3'], columns='level_4', values='MEUR').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_RevenueRampReserveUp_{CaseName}.csv', sep=',')
 
-            # if len([(p,sc,n,eh)                 for p,sc,   n,eh in mTEPES.psneh         if sum(mTEPES.pRampReserveUp[p,sc,n,ar] for ar in mTEPES.ar) and (p,sc,n,eh) in mTEPES.psnehc]):
-            #     sPSSTNES      = [(p,sc,st,n,eh) for p,sc,st,n,eh in mTEPES.s2n*mTEPES.eh if sum(mTEPES.pRampReserveUp[p,sc,n,ar] for ar in mTEPES.ar) and (p,sc,n,eh) in mTEPES.psnehc]
+            # if len([(p,sc,n,eh)                 for p,sc,   n,eh in mTEPES.psneh         if sum(mTEPES.pRampReserveUp[p,sc,n,ar] for ar in mTEPES.ar) and (p,sc,n,eh) in pMember.psnehc]):
+            #     sPSSTNES      = [(p,sc,st,n,eh) for p,sc,st,n,eh in mTEPES.s2n*mTEPES.eh if sum(mTEPES.pRampReserveUp[p,sc,n,ar] for ar in mTEPES.ar) and (p,sc,n,eh) in pMember.psnehc]
             #     OutputResults = pd.Series(data=[mTEPES.pDuals[f"eSystemRampUp_{p}_{sc}_{st}{n}"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*OptModel.vRampReserveUp[p,sc,n,eh]() for p,sc,st,n,eh in sPSSTNES], index=pd.Index(sPSSTNES))
             #     OutputResults.to_frame(name='MEUR').reset_index().pivot_table(index=['level_0','level_1','level_3'], columns='level_4', values='MEUR').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).to_csv(f'{_path}/oT_Result_RevenueRampReserveUpESS_{CaseName}.csv', sep=',')
 
-            sPSSTNEC          = [(p,sc,st,n,ec) for p,sc,st,n,ec in mTEPES.s2n*mTEPES.ec if pRampReserveUpPSN[p,sc,n] and (p,sc,n,ec) in mTEPES.psnec]
+            sPSSTNEC          = [(p,sc,st,n,ec) for p,sc,st,n,ec in mTEPES.s2n*mTEPES.ec if pRampReserveUpPSN[p,sc,n] and (p,sc,n,ec) in pMember.psnec]
             if sPSSTNEC:
                 OutputResults = pd.Series(data=[mTEPES.pDuals[f"eSystemRampUp_{p}_{sc}_{st}{n}"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*OptModel.vRampReserveUp[p,sc,n,ec]() for p,sc,st,n,ec in sPSSTNEC], index=pd.Index(sPSSTNEC), dtype='float64')
                 if len(OutputResults):
@@ -930,17 +932,17 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
 
         if mTEPES.pIndRampReserves() and pHasRampReserveDw:
             pRampReserveDwPSN = {(p,sc,n): sum(mTEPES.pRampReserveDw[p,sc,n,ar] for ar in mTEPES.ar) for p,sc,n in mTEPES.psn}
-            sPSSTNNR          = [(p,sc,st,n,nr) for p,sc,st,n,nr in mTEPES.s2n*mTEPES.nr if pRampReserveDwPSN[p,sc,n] and (p,sc,n,nr) in mTEPES.psnnr]
+            sPSSTNNR          = [(p,sc,st,n,nr) for p,sc,st,n,nr in mTEPES.s2n*mTEPES.nr if pRampReserveDwPSN[p,sc,n] and (p,sc,n,nr) in pMember.psnnr]
             if sPSSTNNR:
                 OutputResults = pd.Series(data=[mTEPES.pDuals[f"eSystemRampDw_{p}_{sc}_{st}{n}"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*OptModel.vRampReserveDw[p,sc,n,nr]() for p,sc,st,n,nr in sPSSTNNR], index=pd.Index(sPSSTNNR))
                 OutputResults.to_frame(name='MEUR').reset_index().pivot_table(index=['level_0','level_1','level_3'], columns='level_4', values='MEUR').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_RevenueRampReserveDw_{CaseName}.csv', sep=',')
 
-            # if len([(p,sc,n,eh)                 for p,sc,   n,eh in mTEPES.psneh         if sum(mTEPES.pRampReserveDw[p,sc,n,ar] for ar in mTEPES.ar) and (p,sc,n,eh) in mTEPES.psnehc]):
-            #     sPSSTNES      = [(p,sc,st,n,eh) for p,sc,st,n,eh in mTEPES.s2n*mTEPES.eh if sum(mTEPES.pRampReserveDw[p,sc,n,ar] for ar in mTEPES.ar) and (p,sc,n,eh) in mTEPES.psnehc]
+            # if len([(p,sc,n,eh)                 for p,sc,   n,eh in mTEPES.psneh         if sum(mTEPES.pRampReserveDw[p,sc,n,ar] for ar in mTEPES.ar) and (p,sc,n,eh) in pMember.psnehc]):
+            #     sPSSTNES      = [(p,sc,st,n,eh) for p,sc,st,n,eh in mTEPES.s2n*mTEPES.eh if sum(mTEPES.pRampReserveDw[p,sc,n,ar] for ar in mTEPES.ar) and (p,sc,n,eh) in pMember.psnehc]
             #     OutputResults = pd.Series(data=[mTEPES.pDuals[f"eSystemRampDw_{p}_{sc}_{st}{n}"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*OptModel.vRampReserveDw[p,sc,n,eh]() for p,sc,st,n,eh in sPSSTNES], index=pd.Index(sPSSTNES))
             #     OutputResults.to_frame(name='MEUR').reset_index().pivot_table(index=['level_0','level_1','level_3'], columns='level_4', values='MEUR').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).to_csv(f'{_path}/oT_Result_RevenueRampReserveDwESS_{CaseName}.csv', sep=',')
 
-            sPSSTNEC          = [(p,sc,st,n,ec) for p,sc,st,n,ec in mTEPES.s2n*mTEPES.ec if pRampReserveDwPSN[p,sc,n] and (p,sc,n,ec) in mTEPES.psnec]
+            sPSSTNEC          = [(p,sc,st,n,ec) for p,sc,st,n,ec in mTEPES.s2n*mTEPES.ec if pRampReserveDwPSN[p,sc,n] and (p,sc,n,ec) in pMember.psnec]
             if sPSSTNEC:
                 OutputResults = pd.Series(data=[mTEPES.pDuals[f"eSystemRampDw_{p}_{sc}_{st}{n}"]/mTEPES.pPeriodProb[p,sc]()/pDur[p,sc,n]*OptModel.vRampReserveDw[p,sc,n,ec]() for p,sc,st,n,ec in sPSSTNEC], index=pd.Index(sPSSTNEC), dtype='float64')
                 if len(OutputResults):
@@ -981,7 +983,7 @@ def EconomicResults(DirName, CaseName, OptModel, mTEPES, pIndAreaOutput, pIndPlo
             CnsCost[gc] = 0.0 if gc not in CnsCost.index else CnsCost[gc]
             OpCCost[gc] = 0.0 if gc not in OpCCost.index else OpCCost[gc]
 
-        InvCost = pd.Series(data=[sum(mTEPES.pDiscountedWeight[p] * OptModel.xGenInvestCost[p,gc]() for p in mTEPES.p if (p,gc) in mTEPES.pgc)                 for gc in mTEPES.gc], index=mTEPES.gc, dtype='float64')
+        InvCost = pd.Series(data=[sum(mTEPES.pDiscountedWeight[p] * OptModel.xGenInvestCost[p,gc]() for p in mTEPES.p if (p,gc) in pMember.pgc)                 for gc in mTEPES.gc], index=mTEPES.gc, dtype='float64')
         Balance = pd.Series(data=[GenRev[gc]+ChargeRev[gc]+UpRev[gc]+DwRev[gc]+RampUpRev[gc]+RampDwRev[gc]+ResRev[gc]-GenCost[gc]-EmsCost[gc]-OpGCost[gc]-CnsCost[gc]-OpCCost[gc]-InvCost[gc] for gc in mTEPES.gc], index=mTEPES.gc, dtype='float64')
         CostRecovery = pd.concat([GenRev,ChargeRev,UpRev,DwRev,RampUpRev,RampDwRev,ResRev,-GenCost,-EmsCost,-OpGCost,-CnsCost,-OpCCost,-InvCost,Balance], axis=1, keys=['Revenue generation [MEUR]', 'Revenue consumption [MEUR]', 'Revenue operating reserve up [MEUR]', 'Revenue operating reserve down [MEUR]', 'Revenue ramp reserve up [MEUR]', 'Revenue ramp reserve down [MEUR]', 'Revenue reserve margin [MEUR]', 'Cost operation generation [MEUR]', 'Cost emission [MEUR]', 'Cost operating reserves generation [MEUR]', 'Cost operation consumption [MEUR]', 'Cost operating reserves consumption [MEUR]', 'Cost investment [MEUR]', ' Total [MEUR]'])
         CostRecovery.stack().to_frame(name='MEUR').reset_index().pivot_table(values='MEUR', index=['level_1'], columns=['level_0']).rename_axis([None], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_CostRecovery_{CaseName}.csv', sep=',')
