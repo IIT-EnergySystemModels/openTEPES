@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 16, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
 
 openTEPES.openTEPES_ModelFormulationInvestment — investment variables and constraints (electricity, hydro, H2, heat) plus the installed-capacity, adequacy-reserve-margin and emission / RES-energy limits.
 """
@@ -9,6 +9,14 @@ import time
 import math
 from collections import defaultdict
 from pyomo.environ import Constraint, Expression
+
+try:
+    from          .openTEPES_DataConfiguration import AreaHasEmissions
+except ImportError:
+    import os
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from openTEPES.openTEPES_DataConfiguration import AreaHasEmissions
 
 
 def InvestmentElecModelFormulation(OptModel, mTEPES, pIndLogConsole):
@@ -255,9 +263,9 @@ def GenerationOperationElecModelFormulationInvestment(OptModel, mTEPES, pIndLogC
         print('eAdeqReserveMarginElec    ... ', len(getattr(OptModel, f'eAdequacyReserveMarginElec_{p}_{sc}_{st}')), ' rows')
 
     def eMaxSystemEmission(OptModel,ar):
-        if math.isinf(mTEPES.pEmission[p,ar]) or st != mTEPES.Last_st or not any(mTEPES.pEmissionRate[g] for g in g2a[ar] if (p,g) in mTEPES.pg):
+        if math.isinf(mTEPES.pEmission[p,ar]) or st != mTEPES.Last_st or not AreaHasEmissions(mTEPES, p, ar):
             return Constraint.Skip
-        # There is an emission limit, there are generators with emissions in the Area and it is the last stage
+        # There is an emission limit, there are generating units or hydrogen sources with emissions counted in the Area, and it is the last stage
         return sum(OptModel.vTotalEmissionArea[p,sc,na,ar] for na in mTEPES.na) <= mTEPES.pEmission[p,ar]
     setattr(OptModel, f'eMaxSystemEmission_{p}_{sc}_{st}', Constraint(mTEPES.ar, rule=eMaxSystemEmission, doc='maximum CO2 emission [MtCO2]'))
 
