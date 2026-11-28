@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 16, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
 
 openTEPES.openTEPES_ModelFormulationObjective — total-cost objective and the per-stage operation-cost accumulation constraints.
 """
@@ -12,8 +12,10 @@ from pyomo.environ import Constraint, Objective, minimize
 
 try:
     from          .openTEPES_SettingUpVariables import VoltagePenaltyOn
+    from          .openTEPES_DataConfiguration  import AreaHasEmissions
 except ImportError:
     from openTEPES.openTEPES_SettingUpVariables import VoltagePenaltyOn
+    from openTEPES.openTEPES_DataConfiguration  import AreaHasEmissions
 
 
 # Module level so that CostSummaryResults reports exactly the penalty the objective charged. Two hard-coded copies would drift, and the cost
@@ -88,8 +90,12 @@ def GenerationOperationModelFormulationObjFunct(OptModel, mTEPES, pIndLogConsole
     pGensP        = [g for g in mTEPES.g if (p,g) in mTEPES.pg]
     g2aP          = {ar: [g for g in g2a[ar] if (p,g) in mTEPES.pg] for ar in mTEPES.ar}
     # existence of an emission cost per load level and per (load level, area), evaluated once before registering the rules; any() keeps the short-circuit
-    pHasEmiCostN  = {n:      any(mTEPES.pEmissionVarCost[p,sc,n,g] for g in pGensP  ) for n in mTEPES.n}
-    pHasEmiCostNA = {(n,ar): any(mTEPES.pEmissionVarCost[p,sc,n,g] for g in g2aP[ar]) for n in mTEPES.n for ar in mTEPES.ar}
+    # hydrogen sources of each area: their carbon is charged at the CO2 price, and counted in the area emission limit unless NoEmissionLimitH2
+    pH2Src    = bool(mTEPES.pIndHydrogen() and len(mTEPES.sr))
+    sr2a      = {ar: [sr for a,sr in mTEPES.a2sr if a == ar] for ar in mTEPES.ar} if pH2Src else {ar: [] for ar in mTEPES.ar}
+    sr2aLimit = {ar: [sr for sr in sr2a[ar] if mTEPES.pProductionEmissionH2[sr] and not mTEPES.pNoEmissionLimitH2[sr]] for ar in mTEPES.ar}
+    pHasEmiCostN  = {n:      any(mTEPES.pEmissionVarCost[p,sc,n,g] for g in pGensP  ) or any(mTEPES.pCarbonCostH2[p,sc,n,sr] for ar in mTEPES.ar for sr in sr2a[ar]) for n in mTEPES.n}
+    pHasEmiCostNA = {(n,ar): any(mTEPES.pEmissionVarCost[p,sc,n,g] for g in g2aP[ar]) or any(mTEPES.pCarbonCostH2[p,sc,n,sr] for sr in sr2a[ar]) for n in mTEPES.n for ar in mTEPES.ar}
 
     # period-invariant prefilters and per-load-level durations/weights, evaluated once instead of once per load level inside every rule below
     pnrP    = [nr for nr in mTEPES.nr if (p,nr) in mTEPES.pnr]
@@ -131,13 +137,14 @@ def GenerationOperationModelFormulationObjFunct(OptModel, mTEPES, pIndLogConsole
         return OptModel.vTotalECost[p,sc,n] == sum(OptModel.vTotalECostArea[p,sc,n,ar] for ar in mTEPES.ar)
     setattr(OptModel, f'eTotalECost_{p}_{sc}_{st}', Constraint(mTEPES.n, rule=eTotalECost, doc='system emission cost [MEUR]'))
 
-    pIndEmissionArea = {ar: mTEPES.pEmission[p,ar] != math.inf and any(mTEPES.pEmissionRate[g] for g in g2a[ar] if (p,g) in mTEPES.pg) for ar in mTEPES.ar}
+    pIndEmissionArea = {ar: mTEPES.pEmission[p,ar] != math.inf and AreaHasEmissions(mTEPES, p, ar) for ar in mTEPES.ar}
 
     def eTotalEmissionArea(OptModel,n,ar):
         if not pIndEmissionArea[ar]:
             return Constraint.Skip
         return OptModel.vTotalEmissionArea[p,sc,n,ar] == (pDurN[n] * 1e-3 * (sum(mTEPES.pEmissionRate[g ] * OptModel.vTotalOutput    [p,sc,n,g ] for g  in gEmiA[ar])    # 1e-3 to convert from tCO2/MWh to MtCO2/GWh
-                                                                          +  sum(mTEPES.pEmissionRate[bo] * OptModel.vTotalOutputHeat[p,sc,n,bo] for bo in bo2a [ar])))  # 1e-3 to convert from tCO2/MWh to MtCO2/GWh
+                                                                          +  sum(mTEPES.pEmissionRate[bo] * OptModel.vTotalOutputHeat[p,sc,n,bo] for bo in bo2a [ar]))   # 1e-3 to convert from tCO2/MWh to MtCO2/GWh
+                                                                          +  pDurN[n] * 1e-6 * sum(mTEPES.pProductionEmissionH2[sr] * OptModel.vH2Production[p,sc,n,sr] for sr in sr2aLimit[ar]))  # tCO2 to MtCO2
     setattr(OptModel, f'eTotalEmissionArea_{p}_{sc}_{st}', Constraint(mTEPES.n*mTEPES.ar, rule=eTotalEmissionArea, doc='area total emission [MtCO2 eq]'))
 
     def eTotalECostArea(OptModel,n,ar):
@@ -145,7 +152,8 @@ def GenerationOperationModelFormulationObjFunct(OptModel, mTEPES, pIndLogConsole
             return Constraint.Skip
         # the '(p,nr) in pnr' / '(p,bo) in pbo' re-tests are dropped: nr2a and bo2a are built above with exactly those filters
         return OptModel.vTotalECostArea[p,sc,n,ar] == (pDurN[n] * (sum(mTEPES.pEmissionVarCost[p,sc,n,nr] * OptModel.vTotalOutput    [p,sc,n,nr] for nr in nr2a[ar])
-                                                                +  sum(mTEPES.pEmissionVarCost[p,sc,n,bo] * OptModel.vTotalOutputHeat[p,sc,n,bo] for bo in bo2a[ar])))
+                                                                +  sum(mTEPES.pEmissionVarCost[p,sc,n,bo] * OptModel.vTotalOutputHeat[p,sc,n,bo] for bo in bo2a[ar]))
+                                                                +  pDurN[n] * sum(mTEPES.pCarbonCostH2[p,sc,n,sr] * OptModel.vH2Production[p,sc,n,sr] for sr in sr2a[ar]))
     setattr(OptModel, f'eTotalECostArea_{p}_{sc}_{st}', Constraint(mTEPES.n*mTEPES.ar, rule=eTotalECostArea, doc='area emission cost [MEUR]'))
 
     def eTotalRESEnergyArea(OptModel,n,ar):

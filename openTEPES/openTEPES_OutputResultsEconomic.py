@@ -17,11 +17,13 @@ from   collections       import defaultdict
 try:
     from          .openTEPES_OutputResultsCommon import _outdir, PiePlots, LinePlots
     from          .openTEPES_SettingUpVariables  import VoltagePenaltyOn
+    from          .openTEPES_DataConfiguration   import AreaHasEmissions
 except ImportError:
     import sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from openTEPES.openTEPES_OutputResultsCommon import _outdir, PiePlots, LinePlots
     from openTEPES.openTEPES_SettingUpVariables  import VoltagePenaltyOn
+    from openTEPES.openTEPES_DataConfiguration   import AreaHasEmissions
 
 
 def MarginalResults(DirName, CaseName, OptModel, mTEPES, pIndPlotOutput):
@@ -182,7 +184,7 @@ def MarginalResults(DirName, CaseName, OptModel, mTEPES, pIndPlotOutput):
                 OutputResults.to_frame(name='RsrMrg').reset_index().pivot_table(index=['level_0','level_1'], columns='level_3', values='RsrMrg').rename_axis(['Period', 'Scenario'], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_MarginalReserveMarginHeat_{CaseName}.csv', sep=',')
 
         # mirror the skip condition of eMaxSystemEmission (openTEPES_ModelFormulationInvestment.py): same any() and same (p,g) in pg period filter as the constraint, or the dual lookup diverges from it
-        pHasEmissionRate  = {(p,ar): any(mTEPES.pEmissionRate[g] for g in g2a[ar] if (p,g) in mTEPES.pg) for p in mTEPES.p for ar in mTEPES.ar}
+        pHasEmissionRate  = {(p,ar): AreaHasEmissions(mTEPES, p, ar) for p in mTEPES.p for ar in mTEPES.ar}
         sPSSTAR           = [(p,sc,st,ar) for p,sc,st,ar in mTEPES.ps*mTEPES.st*mTEPES.ar if mTEPES.pEmission[p,ar] < math.inf and st == mTEPES.Last_st and pHasEmissionRate[p,ar]]
         if sPSSTAR:
             OutputResults = pd.Series(data=[mTEPES.pDuals[f'eMaxSystemEmission_{p}_{sc}_{st}{ar}']/mTEPES.pPeriodProb[p,sc]() for p,sc,st,ar in sPSSTAR], index=pd.Index(sPSSTAR))

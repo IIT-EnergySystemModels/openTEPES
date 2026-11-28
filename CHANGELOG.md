@@ -2,6 +2,12 @@
 
 ## [4.19.1rc] - 2026-11-23 not released in PyPi
 
+- [CHANGED] the emissions of a hydrogen source (a reformer or an import terminal) are treated as those of a generating unit (#243):
+  `ProductionEmissionH2` is charged at the CO2 price of the area of the source, under the emission cost, and counted in the emission
+  limit of the area. `ProductionCostH2` now covers fuel and O&M only: a case that included the carbon price in it must subtract it,
+  or the carbon is charged twice. The new optional column `NoEmissionLimitH2` (Yes/No) keeps the emissions of an import terminal out
+  of the limit while they are still charged. An area whose only emitter is a hydrogen source now gets its emission limit; it was
+  skipped before.
 - [CHANGED] `EconomicResults` writes the same files faster: on RTS-GMLC_6y it takes 20.5 s instead of 55 to 60 s under pandas 3, and
   20.8 s instead of 25.5 s under pandas 2. The generation column of `oT_Result_MarketResultsGeneration` is computed per unit, instead
   of through three per-type tables pivoted and stacked back, and the tuple tests against Pyomo sets use plain Python sets with the same

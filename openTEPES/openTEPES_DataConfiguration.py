@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 16, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
 
 openTEPES.openTEPES_DataConfiguration — builds the derived sets and parameters on the model: instrumental sets, ESS/RES sets, and the flag-driven branches
 (hydro topology, hydrogen, heat, PTDF). Runs after InputData has read the raw sets and parameters.
@@ -392,6 +392,9 @@ def DataConfiguration(mTEPES, dfs=None, par=None):
 
     CreateInstrumentalSets(mTEPES, par['pIndHydroTopology'], par['pIndHydrogen'], par['pIndHeat'], par['pIndPTDF'])
 
+    # area of each hydrogen source, through its node: a source need not be a generating unit, so it is not in a2g
+    mTEPES.a2sr = Set(doc='area   to hydrogen source', initialize=[(ar,sr) for nd,sr in mTEPES.n2sr for ar in mTEPES.ar if (nd,ar) in mTEPES.ndar])
+
     if par['pIndHydrogen']:
         # Inert elements are legal but usually a case-building mistake. Storage is neither source
         # nor sink, since eH2IniFinInventory returns it to its start. System-wide, not per node.
@@ -437,6 +440,7 @@ def DataConfiguration(mTEPES, dfs=None, par=None):
     # par['pIndOperReserve']           = par['pIndOperReserve'].map      (idxDict)
     par['pIndOutflowIncomp']         = par['pIndOutflowIncomp'].map    (idxDict).fillna(0)
     par['pMustRun']                  = par['pMustRun'].map             (idxDict).fillna(0)
+    par['pNoEmissionLimitH2']        = par['pNoEmissionLimitH2'].map   (idxDict).fillna(0)
 
     # Operating reserves can be provided while generating or while consuming
     # So there is a need for two options to decide if the unit is able to provide them
@@ -622,6 +626,17 @@ def DataConfiguration(mTEPES, dfs=None, par=None):
     par['pVariableEmissionCost'] = par['pVariableEmissionCost'].where(par['pVariableEmissionCost'] != 0.0, pAreaEmissionCostByGen)   # [€/tCO2]
     par['pEmissionVarCost']      = par['pEmissionRate'] * 1e-3 * par['pVariableEmissionCost']                                        # [M€/GWh] = [tCO2/MWh] * 1e-3 * [€/tCO2]
     par['pEmissionVarCost']      = par['pEmissionVarCost'].reindex(sorted(par['pEmissionVarCost'].columns), axis=1)
+
+    # carbon cost of the hydrogen of each source [M€/tH2] = [tCO2/tH2] * 1e-6 * [€/tCO2]. The CO2 price is that of the source's own column of
+    # VariableEmissionCost or, where that is zero, that of the area of its node, as for a generating unit; the area cannot come from pGenToArea,
+    # which covers generating units only, so the price filled in above is zero for a source that is not one
+    if par['pIndHydrogen'] and len(mTEPES.sr):
+        pSources       = list(mTEPES.sr)
+        pSourceToArea  = {sr: ar for ar,sr in mTEPES.a2sr}
+        pAreaPriceBySr = par['pAreaEmissionCost'].reindex(index=pPeriod, columns=[pSourceToArea.get(sr) for sr in pSources]).set_axis(pSources, axis=1).fillna(0.0)
+        pAreaPriceBySr.index = par['pVariableEmissionCost'].index
+        pSourcePrice   = par['pVariableEmissionCost'][pSources].where(par['pVariableEmissionCost'][pSources] != 0.0, pAreaPriceBySr)
+        par['pCarbonCostH2'] = pSourcePrice * par['pProductionEmissionH2'][pSources] * 1e-6
 
     # minimum up- and downtime and maximum shift time converted to an integer number of time steps
     par['pUpTime']     = round(par['pUpTime'    ]/mTEPES.pDurationNZMax).astype('int')
@@ -1087,7 +1102,7 @@ def DataConfiguration(mTEPES, dfs=None, par=None):
         for _k in ('pMaxStorageH2', 'pMaxChargeH2', 'pIniStorageH2', 'pStorageTimeStepH2'):
             par[_k] = par[_k].loc[mTEPES.hs]
         # drop generators not sr
-        for _k in ('pMaximumProductionH2', 'pProductionCostH2', 'pProductionEmissionH2'):
+        for _k in ('pMaximumProductionH2', 'pProductionCostH2', 'pProductionEmissionH2', 'pNoEmissionLimitH2'):
             par[_k] = par[_k].loc[mTEPES.sr]
         # drop pipelines not pc
         par['pH2PipeFixedCost']      = par['pH2PipeFixedCost'].loc     [mTEPES.pc]
@@ -1188,6 +1203,8 @@ def DataConfiguration(mTEPES, dfs=None, par=None):
     par['pLinearVarCost']           = filter_rows(par['pLinearVarCost']       , mTEPES.psng )
     par['pConstantVarCost']         = filter_rows(par['pConstantVarCost']     , mTEPES.psng )
     par['pEmissionVarCost']         = filter_rows(par['pEmissionVarCost']     , mTEPES.psng )
+    if 'pCarbonCostH2' in par:
+        par['pCarbonCostH2']        = filter_rows(par['pCarbonCostH2']        , mTEPES.psn*mTEPES.sr)
     par['pIniInventory']            = filter_rows(par['pIniInventory']        , mTEPES.psnes)
 
     par['pDemandElec'   ]           = filter_rows(par['pDemandElec'   ]       , mTEPES.psnnd)
@@ -1366,8 +1383,11 @@ def DataConfiguration(mTEPES, dfs=None, par=None):
         mTEPES.pIniStorageH2                = Param(mTEPES.hs, initialize=par['pIniStorageH2'].to_dict()     , within=NonNegativeReals, doc='Initial hydrogen storage    [tH2]')
         mTEPES.pStorageTimeStepH2           = Param(mTEPES.hs, initialize=par['pStorageTimeStepH2'].to_dict(), within=PositiveIntegers, doc='Hydrogen storage cycle [load levels]')
         mTEPES.pMaximumProductionH2         = Param(mTEPES.sr, initialize=par['pMaximumProductionH2'].to_dict() , within=NonNegativeReals, doc='Maximum hydrogen production without electricity [tH2/h]')
-        mTEPES.pProductionCostH2            = Param(mTEPES.sr, initialize=par['pProductionCostH2'].to_dict()    , within=NonNegativeReals, doc='Cost of that hydrogen, fuel + VOM + carbon    [MEUR/tH2]')
-        mTEPES.pProductionEmissionH2        = Param(mTEPES.sr, initialize=par['pProductionEmissionH2'].to_dict(), within=NonNegativeReals, doc='Carbon emitted making it, for reporting      [tCO2/tH2]')
+        mTEPES.pProductionCostH2            = Param(mTEPES.sr, initialize=par['pProductionCostH2'].to_dict()    , within=NonNegativeReals, doc='Cost of that hydrogen, fuel + VOM            [MEUR/tH2]')
+        mTEPES.pProductionEmissionH2        = Param(mTEPES.sr, initialize=par['pProductionEmissionH2'].to_dict(), within=NonNegativeReals, doc='Carbon emitted making it                    [tCO2/tH2]')
+        mTEPES.pNoEmissionLimitH2           = Param(mTEPES.sr, initialize=par['pNoEmissionLimitH2'].to_dict()   , within=Binary,           doc='Emissions outside the system: not in the area emission limit')
+        mTEPES.pCarbonCostH2                = Param(mTEPES.psn*mTEPES.sr, initialize=par['pCarbonCostH2'].to_dict() if 'pCarbonCostH2' in par else {}, default=0.0,
+                                                    within=NonNegativeReals, doc='Carbon cost of that hydrogen at the CO2 price [MEUR/tH2]')
 
     if par['pIndHeat']:
         par['pMinPowerHeat'] = filter_rows(par['pMinPowerHeat'], mTEPES.psnch)
@@ -1757,3 +1777,16 @@ def branch_residuals(mTEPES, OptModel, p, sc, n):
         wP = max(wP, abs(pSij.real - OptModel.vFlowElec    [(p,sc,n) + tuple(la)]() / pSBase) * pSBase * 1e3)
         wQ = max(wQ, abs(pSij.imag - OptModel.vFlowReactFrw[(p,sc,n) + tuple(la)]() / pSBase) * pSBase * 1e3)
     return wP, wQ
+
+
+def AreaHasEmissions(mTEPES, p, ar):
+    """True if a generating unit available in period p, or a hydrogen source counted in the limit, emits CO2 in area ar.
+
+    The emission limit of an area, the area emission sum and the dual read by MarginalResults are all built only where this holds, so the three
+    always agree on which areas have a limit.
+    """
+    if any(mTEPES.pEmissionRate[g] for g in mTEPES.g if (ar,g) in mTEPES.a2g and (p,g) in mTEPES.pg):
+        return True
+    if mTEPES.pIndHydrogen() and len(mTEPES.sr):
+        return any(mTEPES.pProductionEmissionH2[sr] and not mTEPES.pNoEmissionLimitH2[sr] for a,sr in mTEPES.a2sr if a == ar)
+    return False

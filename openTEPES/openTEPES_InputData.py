@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 16, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
 """
 
 import time
@@ -598,8 +598,9 @@ def InputData(DirName, CaseName, mTEPES, pIndLogConsole, option_overrides=None):
     par['pProductionFunctionH2ToHeat'] = dfs['dfGeneration']  ['ProductionFunctionH2ToHeat'] * 1e-3
     # hydrogen-fired generation. Optional column: without it the hg set is empty  no 1e-3 here: GWh x gH2/kWh gives tonnes directly,
     # so the term is already in tH2 hydrogen without electricity: reforming and imports. tH2/h, MEUR/tH2, tCO2/tH2, unscaled.
-    # ProductionCostH2 carries fuel, O&M and carbon; ProductionEmissionH2 is reported only.
-    for _c, _d in (('MaximumProductionH2', 0.0), ('ProductionCostH2', 0.0), ('ProductionEmissionH2', 0.0)):
+    # ProductionCostH2 carries fuel and O&M; the carbon of ProductionEmissionH2 is charged at the CO2 price and counted in the emission limit of the
+    # area, unless NoEmissionLimitH2 says the emissions occur outside the system (an import terminal).
+    for _c, _d in (('MaximumProductionH2', 0.0), ('ProductionCostH2', 0.0), ('ProductionEmissionH2', 0.0), ('NoEmissionLimitH2', 'No')):
         par['p' + _c] = (dfs['dfGeneration'][_c] if _c in dfs['dfGeneration'].columns else pd.Series(_d, index=dfs['dfGeneration'].index)).fillna(_d)
 
     par['pProductionFunctionH2ToPower'] = (dfs['dfGeneration']['ProductionFunctionH2ToPower']
