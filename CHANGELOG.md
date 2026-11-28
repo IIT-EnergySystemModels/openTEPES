@@ -2,6 +2,8 @@
 
 ## [4.19.1rc] - 2026-11-23 not released in PyPi
 
+- [CHANGED] two AC tests solve the first 12 hours of `9n_AC` instead of the full year, as the other AC solve tests do: the solve
+  tests of `test_ac_hvdc_and_setpoints.py` take 12 s instead of 6 min.
 - [CHANGED] the emissions of a hydrogen source (a reformer or an import terminal) are treated as those of a generating unit (#243):
   `ProductionEmissionH2` is charged at the CO2 price of the area of the source, under the emission cost, and counted in the emission
   limit of the area. `ProductionCostH2` now covers fuel and O&M only: a case that included the carbon price in it must subtract it,
