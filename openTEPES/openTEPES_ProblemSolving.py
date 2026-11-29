@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 openTEPES.openTEPES_ProblemSolving — per-stage solve orchestrator.
 
 Composes the three Layer 5.a primitives:
@@ -26,24 +26,18 @@ from pyomo.environ import Suffix
 from pyomo.opt import TerminationCondition
 from pyomo.util.infeasible import log_infeasible_constraints
 
-# Support running this file directly (e.g. VS Code "Run Python File"), where __package__ is empty and the
-# relative imports below have no parent package; fall back to absolute package imports in that case.
-try:
-    from          .openTEPES_ProblemSolvingDualExtraction import collect_duals, fix_for_duals
-    from          .openTEPES_ProblemSolvingPersistent import prepare_for_resolve, setup_solver
-    from          .openTEPES_ProblemSolvingTuning import apply_resolve_options, apply_solver_options
-    from          .openTEPES_ProblemSolvingWarmSweep import fallback_if_stalled  # opt-in (default OFF)
-    from          .openTEPES_ModelFormulationElectricity import ACConeWarmStart
-    from          .openTEPES_OutputResultsSolution import load_solution
-except ImportError:
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
     import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES.openTEPES_ProblemSolvingDualExtraction import collect_duals, fix_for_duals
-    from openTEPES.openTEPES_ProblemSolvingPersistent import prepare_for_resolve, setup_solver
-    from openTEPES.openTEPES_ProblemSolvingTuning import apply_resolve_options, apply_solver_options
-    from openTEPES.openTEPES_ProblemSolvingWarmSweep import fallback_if_stalled  # opt-in (default OFF)
-    from openTEPES.openTEPES_ModelFormulationElectricity import ACConeWarmStart
-    from openTEPES.openTEPES_OutputResultsSolution import load_solution
+    __package__ = 'openTEPES'
+from .openTEPES_ProblemSolvingDualExtraction import collect_duals, fix_for_duals
+from .openTEPES_ProblemSolvingPersistent import prepare_for_resolve, setup_solver
+from .openTEPES_ProblemSolvingTuning import apply_resolve_options, apply_solver_options
+from .openTEPES_ProblemSolvingWarmSweep import fallback_if_stalled  # opt-in (default OFF)
+from .openTEPES_ModelFormulationElectricity import ACConeWarmStart
+from .openTEPES_OutputResultsSolution import load_solution
 
 
 _DUALS_UNAVAILABLE = re.compile(r"Unable to retrieve attribute '(Pi|QCPi)'")

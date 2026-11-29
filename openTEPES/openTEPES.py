@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 """
 
 import datetime
@@ -9,54 +9,33 @@ import time
 
 from   pyomo.environ import ConcreteModel, Param, Binary, NonNegativeIntegers
 
-# Support running this file directly (e.g. VS Code "Run Python File"), where __package__ is empty and the relative imports below have no parent package;
-# fall back to absolute package imports in that case.
-try:
-    from          .                                      import __version__, __version_date__
-    from          .openTEPES_InputData                   import InputData
-    from          .openTEPES_DataConfiguration           import DataConfiguration
-    from          .openTEPES_SettingUpVariables          import SettingUpVariables
-    from          .openTEPES_InputSource                 import open_source
-    from          .openTEPES_ModelFormulationObjective   import TotalObjectiveFunction
-    from          .openTEPES_ModelFormulationInvestment  import InvestmentElecModelFormulation, InvestmentHydroModelFormulation, InvestmentH2ModelFormulation, InvestmentHeatModelFormulation
-    from          .openTEPES_ProblemSolvingStageIter     import StageIterativeSolving
-    from          .openTEPES_ModelFormulationElectricity import ACRestorationPass
-    from          .openTEPES_OutputResultsRawDump        import OutputResultsParVarCon
-    from          .openTEPES_OutputResultsSolution       import input_hash, write_solution, read_solution, read_solution_metadata, check_solution_metadata, SolutionMismatch
-    from          .openTEPES_OutputResultsInvestment     import InvestmentResults
-    from          .openTEPES_OutputResultsGeneration     import GenerationOperationResults, GenerationOperationHeatResults
-    from          .openTEPES_OutputResultsStorage        import ESSOperationResults, ReservoirOperationResults
-    from          .openTEPES_OutputResultsHydrogen       import NetworkH2OperationResults
-    from          .openTEPES_OutputResultsHeat           import NetworkHeatOperationResults
-    from          .openTEPES_OutputResultsNetwork        import NetworkOperationResults, NetworkMapResults
-    from          .openTEPES_OutputResultsNetwork        import ACRelaxationDiagnostic, ACNetworkOperationResults, ACMarginalResults
-    from          .openTEPES_OutputResultsEconomic       import MarginalResults, CostSummaryResults, EconomicResults
-    from          .openTEPES_OutputResultsSummary        import OperationSummaryResults, FlexibilityResults, ReliabilityResults
-    from          .openTEPES_OutputResultsSink           import ResultSink, set_active_sink, clear_active_sink
-except ImportError:
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES                                       import __version__, __version_date__
-    from openTEPES.openTEPES_InputData                   import InputData
-    from openTEPES.openTEPES_DataConfiguration           import DataConfiguration
-    from openTEPES.openTEPES_SettingUpVariables          import SettingUpVariables
-    from openTEPES.openTEPES_InputSource                 import open_source
-    from openTEPES.openTEPES_ModelFormulationObjective   import TotalObjectiveFunction
-    from openTEPES.openTEPES_ModelFormulationInvestment  import InvestmentElecModelFormulation, InvestmentHydroModelFormulation, InvestmentH2ModelFormulation, InvestmentHeatModelFormulation
-    from openTEPES.openTEPES_ProblemSolvingStageIter     import StageIterativeSolving
-    from openTEPES.openTEPES_ModelFormulationElectricity import ACRestorationPass
-    from openTEPES.openTEPES_OutputResultsRawDump        import OutputResultsParVarCon
-    from openTEPES.openTEPES_OutputResultsSolution       import input_hash, write_solution, read_solution, read_solution_metadata, check_solution_metadata, SolutionMismatch
-    from openTEPES.openTEPES_OutputResultsInvestment     import InvestmentResults
-    from openTEPES.openTEPES_OutputResultsGeneration     import GenerationOperationResults, GenerationOperationHeatResults
-    from openTEPES.openTEPES_OutputResultsStorage        import ESSOperationResults, ReservoirOperationResults
-    from openTEPES.openTEPES_OutputResultsHydrogen       import NetworkH2OperationResults
-    from openTEPES.openTEPES_OutputResultsHeat           import NetworkHeatOperationResults
-    from openTEPES.openTEPES_OutputResultsNetwork        import NetworkOperationResults, NetworkMapResults
-    from openTEPES.openTEPES_OutputResultsNetwork        import ACRelaxationDiagnostic, ACNetworkOperationResults, ACMarginalResults
-    from openTEPES.openTEPES_OutputResultsEconomic       import MarginalResults, CostSummaryResults, EconomicResults
-    from openTEPES.openTEPES_OutputResultsSummary        import OperationSummaryResults, FlexibilityResults, ReliabilityResults
-    from openTEPES.openTEPES_OutputResultsSink           import ResultSink, set_active_sink, clear_active_sink
+    __package__ = 'openTEPES'
+from .                                      import __version__, __version_date__
+from .openTEPES_InputData                   import InputData
+from .openTEPES_DataConfiguration           import DataConfiguration
+from .openTEPES_SettingUpVariables          import SettingUpVariables
+from .openTEPES_InputSource                 import open_source
+from .openTEPES_ModelFormulationObjective   import TotalObjectiveFunction
+from .openTEPES_ModelFormulationInvestment  import InvestmentElecModelFormulation, InvestmentHydroModelFormulation, InvestmentH2ModelFormulation, InvestmentHeatModelFormulation
+from .openTEPES_ProblemSolvingStageIter     import StageIterativeSolving
+from .openTEPES_ModelFormulationElectricity import ACRestorationPass
+from .openTEPES_OutputResultsRawDump        import OutputResultsParVarCon
+from .openTEPES_OutputResultsSolution       import input_hash, write_solution, read_solution, read_solution_metadata, check_solution_metadata, SolutionMismatch
+from .openTEPES_OutputResultsInvestment     import InvestmentResults
+from .openTEPES_OutputResultsGeneration     import GenerationOperationResults, GenerationOperationHeatResults
+from .openTEPES_OutputResultsStorage        import ESSOperationResults, ReservoirOperationResults
+from .openTEPES_OutputResultsHydrogen       import NetworkH2OperationResults
+from .openTEPES_OutputResultsHeat           import NetworkHeatOperationResults
+from .openTEPES_OutputResultsNetwork        import NetworkOperationResults, NetworkMapResults
+from .openTEPES_OutputResultsNetwork        import ACRelaxationDiagnostic, ACNetworkOperationResults, ACMarginalResults
+from .openTEPES_OutputResultsEconomic       import MarginalResults, CostSummaryResults, EconomicResults
+from .openTEPES_OutputResultsSummary        import OperationSummaryResults, FlexibilityResults, ReliabilityResults
+from .openTEPES_OutputResultsSink           import ResultSink, set_active_sink, clear_active_sink
 
 # The model name, the first line of the console output and the version log
 BANNER = f'Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - Version {__version__} - {__version_date__}'

@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 Solution file.
 
@@ -27,14 +27,14 @@ import duckdb
 import pandas        as     pd
 import pyomo.environ as     pyo
 
-try:
-    from .                    import __version__
-    from .openTEPES_gitinfo   import ROOT_DIR, last_commit_id
-except ImportError:
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES                   import __version__
-    from openTEPES.openTEPES_gitinfo import ROOT_DIR, last_commit_id
+    __package__ = 'openTEPES'
+from .                    import __version__
+from .openTEPES_gitinfo   import ROOT_DIR, last_commit_id
 
 # Version of the layout above. A reader refuses a file whose layout version it does not know.
 SOLUTION_FORMAT_VERSION = 1

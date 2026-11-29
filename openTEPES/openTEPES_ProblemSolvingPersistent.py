@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 16, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 openTEPES.openTEPES_ProblemSolvingPersistent — persistent-solver lifecycle for ``appsi_gurobi`` and ``gurobi_persistent``.
 
@@ -18,10 +18,13 @@ import os
 import pyomo.environ as pyo
 from pyomo.opt import SolverFactory
 
-try:
-    from          .openTEPES_ProblemSolvingDualExtraction import _FIX_REGISTRY, _INV_REGISTRY
-except ImportError:
-    from openTEPES.openTEPES_ProblemSolvingDualExtraction import _FIX_REGISTRY, _INV_REGISTRY
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    __package__ = 'openTEPES'
+from .openTEPES_ProblemSolvingDualExtraction import _FIX_REGISTRY, _INV_REGISTRY
 
 
 def setup_solver(OptModel, SolverName: str, FileName: str, ncall: int, mTEPES):

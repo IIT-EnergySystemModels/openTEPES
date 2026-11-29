@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - September 16, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 openTEPES.openTEPES_InputDuckDBSource — in-process ``.duckdb`` backend.
 
@@ -19,30 +19,21 @@ from pathlib import Path
 
 import pandas as pd
 
-# Support running this file directly (e.g. VS Code "Run Python File"), where __package__ is empty and the relative imports below have no parent package;
-# fall back to absolute package imports in that case.
-try:
-    from .openTEPES_InputSchema import (
-        PASSTHROUGH,
-        TABLE_SPECS,
-        UNPIVOT_SINGLE_ROW,
-        WIDE_MULTILEVEL_TO_LONG,
-        WIDE_TO_LONG,
-        _SPEC_BY_CSV_STEM,
-    )
-    from .openTEPES_InputSource import InputSource, _apply_index
-except ImportError:
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
     import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES.openTEPES_InputSchema import (
-        PASSTHROUGH,
-        TABLE_SPECS,
-        UNPIVOT_SINGLE_ROW,
-        WIDE_MULTILEVEL_TO_LONG,
-        WIDE_TO_LONG,
-        _SPEC_BY_CSV_STEM,
-    )
-    from openTEPES.openTEPES_InputSource import InputSource, _apply_index
+    __package__ = 'openTEPES'
+from .openTEPES_InputSchema import (
+    PASSTHROUGH,
+    TABLE_SPECS,
+    UNPIVOT_SINGLE_ROW,
+    WIDE_MULTILEVEL_TO_LONG,
+    WIDE_TO_LONG,
+    _SPEC_BY_CSV_STEM,
+)
+from .openTEPES_InputSource import InputSource, _apply_index
 
 _HAS_DUCKDB = True
 try:
