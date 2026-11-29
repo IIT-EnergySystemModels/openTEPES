@@ -325,6 +325,7 @@ def test_a_priced_setpoint_holds_its_busbar(tmp_path):
 
     def distance(cost):
         d, n, bus = _with_setpoint(tmp_path / f"c{int(cost)}", "9n_AC_vset_solve", cost=cost, vset=1.0)
+        _first_hours(d, n)
         try:
             openTEPES_run(d, n, "gurobi", pIndOutputResults=1, pIndLogConsole=0)
         except Exception as e:
@@ -369,6 +370,7 @@ def test_apparent_power_limit_holds_every_branch_within_its_rating(tmp_path):
 
     def largest_loading(value):
         d, n = _with_apparent_limit(tmp_path / f"v{value}", "9n_AC_apl", value)
+        _first_hours(d, n)
         try:
             openTEPES_run(d, n, "gurobi", pIndOutputResults=1, pIndLogConsole=0)
         except Exception as e:
