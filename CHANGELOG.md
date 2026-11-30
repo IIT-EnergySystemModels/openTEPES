@@ -6,6 +6,9 @@
   twice in a `try`/`except ImportError` block.
 - [FIXED] `openTEPES_ModelFormulationObjective.py` and `openTEPES_ProblemSolvingPersistent.py` run as a file from outside the
   repository root, as "Run Python File" in VS Code does; they failed with an import error.
+- [FIXED] the hydrogen balance files no longer include the emissions of the hydrogen sources, in tCO2, which kept a node with a
+  reformer from balancing. They are written instead to the new file `oT_Result_NetworkH2SourceEmission`, per node.
+- [ADDED] tests of the hydrogen, heat and reservoir result writers: every balance file of `9nH2`, `9n_heat` and `sSEP` closes.
 - [CHANGED] two AC tests solve the first 12 hours of `9n_AC` instead of the full year, as the other AC solve tests do: the solve
   tests of `test_ac_hvdc_and_setpoints.py` take 12 s instead of 6 min.
 - [CHANGED] the emissions of a hydrogen source (a reformer or an import terminal) are treated as those of a generating unit (#243):

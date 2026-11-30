@@ -18,7 +18,7 @@ COST       = 0.002                      # MEUR/tH2, fuel and O&M
 CO2_PRICE  = 25.0                       # EUR/tCO2, CO2Cost of 9nH2
 
 
-def _day_of_9nH2(dest_root, pLimit=None, pOutsideLimit=False):
+def _day_of_9nH2(dest_root, pLimit=None, pOutsideLimit=False, pOutput=0):
     """Case 9nH2 reduced to its first 24 load levels without its RES target, with a reformer of 0.5 tH2/h on Node_1 and, optionally, an emission
     limit on Area1 in MtCO2."""
     case_dir = os.path.join(str(dest_root), '9nH2')
@@ -54,7 +54,7 @@ def _day_of_9nH2(dest_root, pLimit=None, pOutsideLimit=False):
         df = pd.read_csv(emission_csv, encoding='utf-8-sig')
         df['CO2Emission'] = pLimit
         df.to_csv(emission_csv, index=False)
-    mTEPES   = openTEPES_run(str(dest_root), '9nH2', 'highs', 0, 0)
+    mTEPES   = openTEPES_run(str(dest_root), '9nH2', 'highs', pOutput, 0)
     pSummary = pd.read_csv(os.path.join(case_dir, 'oT_Result_CostSummary_9nH2.csv'))
     return mTEPES, pSummary[~pSummary['Cost'].str.contains('not in total')]
 
@@ -99,3 +99,21 @@ def test_a_source_outside_the_system_is_charged_but_not_limited(tmp_path):
     assert sum(EMISSION * t for t in pTonnes.values()) * 1e-6 > 1e-6
     assert pSummary[pSummary['Cost'] == 'Emission Cost']['MEUR'].sum() == pytest.approx(
         sum(pScenFactor[p,sc] * EMISSION * CO2_PRICE * 1e-6 * t for (p,sc,n), t in pTonnes.items()), rel=1e-9)
+
+
+@pytest.mark.solve
+def test_the_emissions_of_a_source_are_written_apart_from_the_hydrogen_balance(tmp_path):
+    # summed with the tonnes of hydrogen, the tonnes of CO2 of the reformer kept the balance of Node_1 from closing
+    mTEPES, _ = _day_of_9nH2(tmp_path, pOutput=1)
+    pTonnes, _ = _source(mTEPES)
+    case_dir = os.path.join(str(tmp_path), '9nH2')
+    pBalance = pd.read_csv(os.path.join(case_dir, 'oT_Result_BalanceHydrogenPerNode_9nH2.csv'))
+    assert 'HydrogenSourceEmission' not in set(pBalance['Technology'])
+    assert pBalance[pBalance['Technology'] == 'HydrogenProducedNoElec']['Node_1'].sum() == pytest.approx(sum(pTonnes.values()), rel=1e-9)
+    pSums = pBalance.groupby(['Period', 'Scenario', 'LoadLevel']).sum(numeric_only=True)
+    assert pSums.abs().to_numpy().max() <= 1e-9 * pBalance['Node_1'].abs().max()
+
+    pEmission = pd.read_csv(os.path.join(case_dir, 'oT_Result_NetworkH2SourceEmission_9nH2.csv'), index_col=[0, 1, 2])
+    assert list(pEmission.columns) == ['Node_1']
+    for (p, sc, n), t in pTonnes.items():
+        assert pEmission.loc[(p, sc, n), 'Node_1'] == pytest.approx(EMISSION * t, rel=1e-9, abs=1e-12)
