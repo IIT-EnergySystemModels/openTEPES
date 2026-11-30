@@ -6,6 +6,7 @@ openTEPES documentation master file, created by Andres Ramos
 
 The **openTEPES** model has been used in these publications:
 
+- F. Labora, A. Ramos "Tight and Compact Formulations for Nuclear Power Plant Flexible Operation" Energy. November 2026. Accepted.
 - E.F. Álvarez, J.F. Gutierrez-Guerra, A. Ramos "Market-driven co-sizing of a hybrid power-and-hydrogen virtual power plant for energy and frequency reserve markets"
   Frontiers. xxx
 - E.F. Álvarez, L. Olmos, A. Ramos "The Cost of Decoupled Planning: Co-optimising Transmission, Batteries and Hydrogen under Demand-Side Participation 
