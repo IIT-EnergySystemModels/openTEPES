@@ -7,8 +7,11 @@ used to carry its own copy of that code. ``week_of_case`` is that code, written 
 A private copy is used rather than an in-place edit with a restore step, because a run that dies on a
 timeout or a Ctrl-C never reaches the restore and leaves the shipped case truncated on disk.
 """
+import atexit
+import functools
 import os
 import shutil
+import tempfile
 
 import numpy as np
 import pandas as pd
@@ -59,6 +62,39 @@ def week_of_case(case_name, dest_root):
     run_kwargs = dict(DirName=dest_root, CaseName=case_name, SolverName="highs",
                       pIndLogConsole=0, pIndOutputResults=0)
     return case_dir, run_kwargs
+
+
+@functools.lru_cache(maxsize=None)
+def first_hours_of_case(case_name, hours=168):
+    """Directory holding a copy of a shipped case with only its first ``hours`` load levels.
+
+    The rows after ``hours`` are removed from every table indexed by load level, and the annual RES target is scaled
+    to the hours kept, as ``_tiny_ac_case`` in ``test_ac_input.py`` does. Removing the rows, not zeroing their
+    duration, is what saves the time: the full year of 9n_AC takes 3 s to read and configure, its first week 0.2 s.
+
+    The copy is made once per test session and shared, so it must not be edited: a test that changes a file clones it
+    first. Single-stage cases only, for the reason given in ``week_of_case``.
+    """
+    root     = tempfile.mkdtemp(prefix=f"oT_{case_name}_")
+    atexit.register(shutil.rmtree, root, ignore_errors=True)
+    case_dir = os.path.join(root, case_name)
+    shutil.copytree(os.path.join(CASES_DIR, case_name), case_dir,
+                    ignore=shutil.ignore_patterns("openTEPES_*", "oT_Result_*", "oT_Plot_*", "*.html"))
+
+    duration = pd.read_csv(os.path.join(case_dir, f"oT_Data_Duration_{case_name}.csv"))
+    keep     = set(duration.loc[: hours - 1, "LoadLevel"])
+    for f in os.listdir(case_dir):
+        if f.endswith(".csv"):
+            df = pd.read_csv(os.path.join(case_dir, f))
+            if "LoadLevel" in df.columns:
+                df[df["LoadLevel"].isin(keep)].to_csv(os.path.join(case_dir, f), index=False)
+
+    res_energy_csv = os.path.join(case_dir, f"oT_Data_RESEnergy_{case_name}.csv")
+    if os.path.exists(res_energy_csv):
+        df = pd.read_csv(res_energy_csv)
+        df["RESEnergy"] = pd.to_numeric(df["RESEnergy"], errors="coerce").fillna(0.0) * min(hours, len(duration)) / len(duration)
+        df.to_csv(res_energy_csv, index=False)
+    return root
 
 
 def rows_of(mTEPES, prefix):

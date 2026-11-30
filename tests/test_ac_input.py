@@ -19,7 +19,17 @@ from pyomo.environ import ConcreteModel
 from openTEPES.openTEPES_DataConfiguration import DataConfiguration
 from openTEPES.openTEPES_InputData import InputData
 
+from case_week import first_hours_of_case
+
 CASES_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "openTEPES", "cases"))
+
+
+def _root(case):
+    """Directory a case is read from: 9n, 9n_AC and RTS-GMLC_AC on their first week, any other case as shipped.
+
+    No test here needs the year of these cases, and reading it took 3 s for 9n and 9n_AC and a minute for RTS-GMLC_AC.
+    """
+    return first_hours_of_case(case) if case in ("9n", "9n_AC", "RTS-GMLC_AC") else CASES_DIR
 
 
 def _solver_or_skip(name):
@@ -81,7 +91,7 @@ def _build(dir_name, case_name):
 def _clone(tmp_path, source_case, new_name):
     """Copy a bundled case into tmp_path under a new name and return (dir, name)."""
     case_dir = tmp_path / new_name
-    shutil.copytree(os.path.join(CASES_DIR, source_case), case_dir)
+    shutil.copytree(os.path.join(_root(source_case), source_case), case_dir)
     for f in os.listdir(case_dir):
         if source_case in f:
             os.rename(case_dir / f, case_dir / f.replace(source_case, new_name))
@@ -100,7 +110,7 @@ def _edit_csv(case_dir, case_name, stem, edit, index_col=0):
 # --------------------------------------------------------------------------------------------------------------------
 
 def test_dc_case_has_no_ac_data():
-    mTEPES, _, _ = _build(CASES_DIR, "9n")
+    mTEPES, _, _ = _build(_root("9n"), "9n")
     assert mTEPES.pIndACPowerFlow() == 0
     assert mTEPES.pIndACModelType() == 0
     for attr in ("pLineG", "pLineB", "pLineSmax", "pLineTapFactor", "pReactiveDemand", "sh"):
@@ -123,7 +133,7 @@ def test_ac_tables_not_read_when_flag_is_off(tmp_path):
 # --------------------------------------------------------------------------------------------------------------------
 
 def test_ac_case_builds_sets_and_parameters():
-    mTEPES, _, _ = _build(CASES_DIR, "9n_AC")
+    mTEPES, _, _ = _build(_root("9n_AC"), "9n_AC")
 
     assert mTEPES.pIndACPowerFlow() == 1
     assert set(mTEPES.she) == {"Reactor_1"}
@@ -138,7 +148,7 @@ def test_ac_case_builds_sets_and_parameters():
 
 
 def test_derived_branch_model_matches_the_impedance():
-    mTEPES, _, _ = _build(CASES_DIR, "9n_AC")
+    mTEPES, _, _ = _build(_root("9n_AC"), "9n_AC")
     for la in mTEPES.laa:
         r, x = mTEPES.pLineR[la], mTEPES.pLineX[la]
         z2 = r**2 + x**2
@@ -154,7 +164,7 @@ def test_derived_branch_model_matches_the_impedance():
 def test_reactive_demand_is_averaged_like_the_active_demand():
     """The CSV is in Mvar and the model works in Gvar. On a case with TimeStep > 1 both demands must also go through the
     same rolling window, otherwise the power factor the case was built with drifts load level by load level."""
-    mTEPES, dfs, par = _build(CASES_DIR, "9n_AC")
+    mTEPES, dfs, par = _build(_root("9n_AC"), "9n_AC")
     raw = dfs["dfReactiveDemand"]
     step = par["pTimeStep"]
 
@@ -311,7 +321,7 @@ def test_inverted_voltage_band_raises(tmp_path):
 def test_bound_tightening_never_loosens():
     """The tightened angle bound may only shrink the declared one."""
     for case in ("9n_AC", "RTS-GMLC_AC_Oper"):
-        mTEPES, _, _ = _build(CASES_DIR, case)
+        mTEPES, _, _ = _build(_root(case), case)
         for la in mTEPES.laa:
             declared = min(abs(mTEPES.pAngMin[la]()), abs(mTEPES.pAngMax[la]()))
             assert 0.0 < mTEPES.pMaxAngleDiff[la] <= declared + 1e-12
@@ -323,7 +333,7 @@ def test_tightened_angle_bound_is_what_the_thermal_limit_implies():
     power the model actually implies is Smax*Vmax/Vmin, not Smax, because the thermal limit is l <= (Smax/Vmin)^2 and
     the cone gives P^2+Q^2 <= vW*l. Assuming either away makes the bound a restriction that can cut off the optimum."""
     for case in ("9n_AC", "RTS-GMLC_AC_Oper"):
-        mTEPES, _, par = _build(CASES_DIR, case)
+        mTEPES, _, par = _build(_root(case), case)
         for la in list(mTEPES.laa)[:40]:
             z = math.hypot(mTEPES.pLineR[la], mTEPES.pLineX[la])
             smax = mTEPES.pLineSmax[la] / mTEPES.pSBase * par["pVMax"] / par["pVMin"]
@@ -373,7 +383,7 @@ def test_tightening_shrinks_the_envelope_slack():
     """
     import statistics
     for case, min_median, min_worst in (("9n_AC", 100.0, 50.0), ("RTS-GMLC_AC_Oper", 10.0, 2.0)):
-        mTEPES, _, _ = _build(CASES_DIR, case)
+        mTEPES, _, _ = _build(_root(case), case)
         slack = lambda t: math.tan(t / 2) - t / 2
         declared  = [slack(min(abs(mTEPES.pAngMin[la]()), abs(mTEPES.pAngMax[la]()))) for la in mTEPES.laa]
         tightened = [slack(mTEPES.pMaxAngleDiff[la])                                  for la in mTEPES.laa]
@@ -383,7 +393,7 @@ def test_tightening_shrinks_the_envelope_slack():
 
 def test_voltage_bounds_stay_inside_the_declared_band():
     for case in ("9n_AC", "RTS-GMLC_AC_Oper"):
-        mTEPES, _, par = _build(CASES_DIR, case)
+        mTEPES, _, par = _build(_root(case), case)
         for nd in mTEPES.nd:
             assert par["pVMin"] - 1e-12 <= mTEPES.pVMinBus[nd] <= mTEPES.pVMaxBus[nd] <= par["pVMax"] + 1e-12
 
@@ -400,7 +410,7 @@ def _build_with_vars(dir_name, case_name):
 
 
 def test_ac_variables_exist_with_the_right_index_sets():
-    mTEPES = _build_with_vars(CASES_DIR, "9n_AC")
+    mTEPES = _build_with_vars(_root("9n_AC"), "9n_AC")
     assert len(mTEPES.vW)    == len(mTEPES.psnnd)
     assert len(mTEPES.vCurr) == len(mTEPES.psnlaa)
     assert len(mTEPES.vFlowElecBck)  == len(mTEPES.psnlaa)
@@ -414,14 +424,14 @@ def test_ac_variables_exist_with_the_right_index_sets():
 
 
 def test_voltage_variable_uses_the_tightened_per_bus_bounds():
-    mTEPES = _build_with_vars(CASES_DIR, "9n_AC")
+    mTEPES = _build_with_vars(_root("9n_AC"), "9n_AC")
     for p, sc, n, nd in list(mTEPES.psnnd)[:40]:
         assert mTEPES.vW[p, sc, n, nd].lb == pytest.approx(mTEPES.pVMinBus[nd] ** 2)
         assert mTEPES.vW[p, sc, n, nd].ub == pytest.approx(mTEPES.pVMaxBus[nd] ** 2)
 
 
 def test_reference_bus_voltage_is_fixed():
-    mTEPES = _build_with_vars(CASES_DIR, "9n_AC")
+    mTEPES = _build_with_vars(_root("9n_AC"), "9n_AC")
     ref = mTEPES.rf.first()
     for p, sc, n in list(mTEPES.psn)[:10]:
         assert mTEPES.vW[p, sc, n, ref].fixed
@@ -431,14 +441,14 @@ def test_reference_bus_voltage_is_fixed():
 def test_current_limit_uses_the_rating_at_the_lowest_voltage():
     """Chowdhury et al. (7): the squared-current limit is (Smax/Vmin)^2. Using the tightened per-bus minimum rather
     than the global one matters, because the global value makes the limit permissive by (Vmax/Vmin) in apparent power."""
-    mTEPES = _build_with_vars(CASES_DIR, "9n_AC")
+    mTEPES = _build_with_vars(_root("9n_AC"), "9n_AC")
     for p, sc, n, ni, nf, cc in list(mTEPES.psnlaa)[:40]:
         expected = (mTEPES.pLineSmax[ni, nf, cc] / mTEPES.pVMinBus[ni]) ** 2
         assert mTEPES.vCurr[p, sc, n, ni, nf, cc].ub == pytest.approx(expected)
 
 
 def test_dc_case_declares_no_ac_variables():
-    mTEPES = _build_with_vars(CASES_DIR, "9n")
+    mTEPES = _build_with_vars(_root("9n"), "9n")
     for attr in ("vW", "vCurr", "vFlowElecBck", "vFlowReactFrw", "vQShunt", "vShuntInvest"):
         assert not hasattr(mTEPES, attr), f"{attr} must not exist on a DC run"
 
@@ -526,7 +536,7 @@ def test_candidate_shunts_are_priced_in_the_objective():
     from openTEPES.openTEPES_ModelFormulationObjective import TotalObjectiveFunction
     from openTEPES.openTEPES_SettingUpVariables import SettingUpVariables
 
-    mTEPES, _, _ = _build(CASES_DIR, "9n_AC")
+    mTEPES, _, _ = _build(_root("9n_AC"), "9n_AC")
     SettingUpVariables(mTEPES, mTEPES)
     assert mTEPES.shc, "the 9n_AC case is expected to carry a candidate shunt"
     assert all(mTEPES.pShuntFixedCost[sh] > 0.0 for sh in mTEPES.shc)
@@ -576,7 +586,7 @@ def test_ac_writers_run_on_an_ac_case(tmp_path):
                                                      ACRelaxationDiagnostic)
     from openTEPES.openTEPES_SettingUpVariables import SettingUpVariables
 
-    mTEPES, _, _ = _build(CASES_DIR, "9n_AC")
+    mTEPES, _, _ = _build(_root("9n_AC"), "9n_AC")
     SettingUpVariables(mTEPES, mTEPES)
     for var in mTEPES.component_objects(Var, active=True):
         for idx in var:
@@ -598,7 +608,7 @@ def test_ac_writers_run_on_an_ac_case(tmp_path):
 def test_ac_writers_are_no_ops_on_a_dc_case(tmp_path):
     from openTEPES.openTEPES_OutputResultsNetwork import ACMarginalResults, ACNetworkOperationResults, ACRelaxationDiagnostic
 
-    mTEPES, _, _ = _build(CASES_DIR, "9n")
+    mTEPES, _, _ = _build(_root("9n"), "9n")
     mTEPES.pOutputPath = str(tmp_path)
     mTEPES.pOutputBackend = "csv"
     ACRelaxationDiagnostic(CASES_DIR, "9n", mTEPES, mTEPES)
@@ -798,7 +808,7 @@ def test_restoration_option_is_validated(tmp_path):
 
     The earlier version of this test only asserted the default was 0, which the validation branch is not needed to
     satisfy — it would have passed just as happily with the check deleted."""
-    mTEPES, _, _ = _build(CASES_DIR, "9n_AC")
+    mTEPES, _, _ = _build(_root("9n_AC"), "9n_AC")
     assert mTEPES.pIndACRestore() == 0, "the restoration pass must be off unless a case asks for it"
 
     dir_name, case = _clone(tmp_path, "9n_AC", "9n_badrestore")
@@ -815,7 +825,7 @@ def test_restoration_is_skipped_when_nothing_to_restore(tmp_path):
     """Type 2 is already exact, so there is no relaxation to replace and the pass must decline rather than rebuild."""
     from openTEPES.openTEPES_ModelFormulationElectricity import ACRestorationPass
 
-    mTEPES, _, _ = _build(CASES_DIR, "9n_AC")
+    mTEPES, _, _ = _build(_root("9n_AC"), "9n_AC")
     mTEPES.pIndACModelType._data[None] = 2
     assert ACRestorationPass(mTEPES, mTEPES, _solver_or_skip("ipopt"), 0) is None
 
@@ -874,7 +884,7 @@ def test_restoration_reports_the_prices_of_the_restored_point(tmp_path):
 
 def test_restoration_warm_start_is_off_by_default_and_validated(tmp_path):
     """IndACRestoreWarmStart is 0 unless a case sets it, and a value other than 0 or 1 is refused."""
-    mTEPES, _, _ = _build(CASES_DIR, "9n_AC")
+    mTEPES, _, _ = _build(_root("9n_AC"), "9n_AC")
     assert mTEPES.pIndACRestoreWarmStart() == 0
     dir_name, case = _clone(tmp_path, "9n_AC", "9n_warm_bad")
     opt = os.path.join(dir_name, case, f"oT_Data_Option_{case}.csv")
@@ -904,7 +914,7 @@ def test_the_b_matrix_leaves_out_the_dc_links():
     """The susceptance matrix is a Kirchhoff object. A point-to-point DC link carries what its converters are told to
     carry, so putting it in the matrix would make the model believe power splits across it by impedance."""
     import openTEPES.openTEPES_DataConfiguration as NM
-    mTEPES, _, _ = _build(CASES_DIR, "9n")
+    mTEPES, _, _ = _build(_root("9n"), "9n")
     p = mTEPES.p.first()
 
     pBranches = [la for la, *_ in NM.ac_branches(mTEPES, p)]
@@ -928,7 +938,7 @@ def test_the_ptdf_does_not_depend_on_the_reference_node():
     that genuinely moves power towards the reference.
     """
     import openTEPES.openTEPES_DataConfiguration as NM
-    mTEPES, _, _ = _build(CASES_DIR, "9n")
+    mTEPES, _, _ = _build(_root("9n"), "9n")
     p = mTEPES.p.first()
     pNodes = list(mTEPES.nd)
 
@@ -1075,7 +1085,7 @@ def test_a_switchable_shunt_can_open_at_an_hour(tmp_path):
 
 def test_an_unmarked_shunt_keeps_no_hourly_state(tmp_path):
     """The default is unchanged: a case written before the column existed gets no state and no extra columns."""
-    mTEPES = _build_with_vars(CASES_DIR, "9n_AC")
+    mTEPES = _build_with_vars(_root("9n_AC"), "9n_AC")
     assert len(mTEPES.shw) == 0
     assert not hasattr(mTEPES, "vShuntSwitch"), "an unmarked case paid for a switching variable"
 
@@ -1112,7 +1122,7 @@ def test_a_bank_of_units_becomes_one_device_per_unit(tmp_path):
 
 def test_a_bank_without_units_is_a_single_device(tmp_path):
     """The default is one unit, so a case written before the column existed is untouched."""
-    mTEPES = _build_with_vars(CASES_DIR, "9n_AC")
+    mTEPES = _build_with_vars(_root("9n_AC"), "9n_AC")
     assert sorted(mTEPES.sh) == ["Capacitor_1", "Reactor_1"]
     assert len(mTEPES.shp) == 0
 
@@ -1125,7 +1135,7 @@ def test_the_rts_cases_carry_the_three_reactors_from_the_source_data(case):
     is Bshb = -1.0. Neither case carried a shunt table before, so the systems had no reactive compensation at all and the operating points they
     reported were not RTS-GMLC's.
     """
-    mTEPES, _, _ = _build(CASES_DIR, case)
+    mTEPES, _, _ = _build(_root(case), case)
 
     assert sorted(mTEPES.sh) == ["Reactor_106", "Reactor_206", "Reactor_306"]
     assert mTEPES.pSBase == 0.1, "the conversion below assumes a 100 MVA base expressed in GVA"
@@ -1146,9 +1156,9 @@ def test_the_rts_cases_carry_the_three_reactors_from_the_source_data(case):
 def _ptdf_case(tmp_path, name, hours=None, **options):
     """A 9n clone with the given Option flags, operation only so two runs compare like for like.
 
-    ``hours`` truncates the horizon. The full year is 8736 load levels, which HiGHS takes past the thirty minute CI
-    timeout on a runner even though Gurobi finishes it here in seconds; a test that only needs to watch a flag reach the
-    model has no business solving a year.
+    ``hours`` truncates the horizon further. The copy is already the first week of 9n (see ``_root``), and a test that
+    only needs to watch a flag reach the model has no business solving even that: two solves of a year took HiGHS past
+    the thirty minute CI timeout on a runner.
     """
     case_dir, case = _clone(tmp_path, "9n", name)
     def edit(df):
@@ -1337,7 +1347,7 @@ def test_the_current_price_is_case_data(tmp_path):
     relaxation buys voltage with current that is not there; too large and it distorts the dispatch, by 16% on RTS at
     1e-3. IndACRestore is the way to a physical operating point that costs nothing in the objective.
     """
-    mTEPES, _, _ = _build(CASES_DIR, "9n_AC")
+    mTEPES, _, _ = _build(_root("9n_AC"), "9n_AC")
     assert mTEPES.pEpsilonCurrent() == pytest.approx(1e-3), "9n_AC should carry the value that closes its own cone"
 
     mRTS, _, _ = _build(CASES_DIR, "RTS-GMLC_AC_Oper")
@@ -1389,11 +1399,11 @@ def test_an_override_changes_the_formulation_without_copying_the_case(tmp_path):
     """One case, several formulations. 9n and 9n_AC differ by two cells and are two 34 MB directories; comparing DC
     against AC on the same system should not mean duplicating every CSV and letting the two copies drift."""
     mTEPES = ConcreteModel("9n_AC")
-    dfs, par = InputData(CASES_DIR, "9n_AC", mTEPES, 0, option_overrides={"IndACPowerFlow": "0"})
+    dfs, par = InputData(_root("9n_AC"), "9n_AC", mTEPES, 0, option_overrides={"IndACPowerFlow": "0"})
     assert par["pIndACPowerFlow"] == 0, "the override did not reach the parameter dictionary"
 
     mDefault = ConcreteModel("9n_AC")
-    _, pDefault = InputData(CASES_DIR, "9n_AC", mDefault, 0)
+    _, pDefault = InputData(_root("9n_AC"), "9n_AC", mDefault, 0)
     assert pDefault["pIndACPowerFlow"] == 1, "the case itself should be unchanged"
 
 
@@ -1773,7 +1783,7 @@ def test_shunt_investment_bounds_can_be_re_applied_after_build():
     """
     from openTEPES.openTEPES_SettingUpVariables import apply_investment_bounds
 
-    mTEPES = _build_with_vars(CASES_DIR, "9n_AC")
+    mTEPES = _build_with_vars(_root("9n_AC"), "9n_AC")
 
     assert "Capacitor_1" in set(mTEPES.shc), "9n_AC should carry one candidate shunt"
     key = (mTEPES.p.first(), "Capacitor_1")
@@ -1824,7 +1834,7 @@ def test_re_applying_the_bounds_is_safe_without_ac():
     """
     from openTEPES.openTEPES_SettingUpVariables import apply_investment_bounds
 
-    mTEPES = _build_with_vars(CASES_DIR, "9n")
+    mTEPES = _build_with_vars(_root("9n"), "9n")
     assert not hasattr(mTEPES, "vShuntInvest"), "9n is a DC case and should carry no shunt variable"
     apply_investment_bounds(mTEPES, mTEPES)
 
@@ -1841,7 +1851,7 @@ def test_zero_ens_forbids_the_reactive_shortfall_too(monkeypatch):
     sourcing reactive power from nowhere.
     """
     monkeypatch.setenv("OTEPES_ZERO_ENS", "1")
-    mTEPES = _build_with_vars(CASES_DIR, "9n_AC")
+    mTEPES = _build_with_vars(_root("9n_AC"), "9n_AC")
 
     assert mTEPES.pIndHardZeroENS(), "the environment variable should have switched the flag on"
     assert all(mTEPES.vENS[k].fixed and mTEPES.vENS[k].value == 0.0 for k in mTEPES.vENS), (
@@ -1858,7 +1868,7 @@ def test_zero_ens_leaves_the_reactive_surplus_free(monkeypatch):
     turn light-load line charging into an infeasibility, which is not what the flag asks.
     """
     monkeypatch.setenv("OTEPES_ZERO_ENS", "1")
-    mTEPES = _build_with_vars(CASES_DIR, "9n_AC")
+    mTEPES = _build_with_vars(_root("9n_AC"), "9n_AC")
 
     assert not any(mTEPES.vQNSNeg[k].fixed for k in mTEPES.vQNSNeg), (
         "the reactive surplus should stay free, and priced")
@@ -1866,7 +1876,7 @@ def test_zero_ens_leaves_the_reactive_surplus_free(monkeypatch):
 
 def test_ac_without_zero_ens_keeps_both_reactive_slacks_free():
     """The default is unchanged: both parts are ordinary priced variables."""
-    mTEPES = _build_with_vars(CASES_DIR, "9n_AC")
+    mTEPES = _build_with_vars(_root("9n_AC"), "9n_AC")
 
     assert not mTEPES.pIndHardZeroENS(), "9n_AC should not set the flag"
     assert not any(mTEPES.vQNSPos[k].fixed for k in mTEPES.vQNSPos)
