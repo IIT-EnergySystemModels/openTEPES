@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 openTEPES.openTEPES_ModelFormulationInvestment — investment variables and constraints (electricity, hydro, H2, heat) plus the installed-capacity, adequacy-reserve-margin and emission / RES-energy limits.
 """
@@ -10,13 +10,13 @@ import math
 from collections import defaultdict
 from pyomo.environ import Constraint, Expression
 
-try:
-    from          .openTEPES_DataConfiguration import AreaHasEmissions
-except ImportError:
-    import os
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES.openTEPES_DataConfiguration import AreaHasEmissions
+    __package__ = 'openTEPES'
+from .openTEPES_DataConfiguration import AreaHasEmissions
 
 
 def InvestmentElecModelFormulation(OptModel, mTEPES, pIndLogConsole):

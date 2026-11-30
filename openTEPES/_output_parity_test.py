@@ -26,11 +26,13 @@ import numpy as np
 import pandas as pd
 
 # The result-file naming helpers belong to the sweep merger, which uses them to read results; this tool shares them.
-try:
-    from .openTEPES_ResultAggregate import _result_files, _result_stem, _infer_case_tokens, _strip_case_suffix
-except ImportError:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from openTEPES.openTEPES_ResultAggregate import _result_files, _result_stem, _infer_case_tokens, _strip_case_suffix
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    __package__ = 'openTEPES'
+from .openTEPES_ResultAggregate import _result_files, _result_stem, _infer_case_tokens, _strip_case_suffix
 
 # How close two numbers must be to count as equal. The same case solved
 # twice should match much more tightly than this; the small margin just

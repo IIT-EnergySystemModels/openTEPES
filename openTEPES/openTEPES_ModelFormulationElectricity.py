@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 22, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 openTEPES.openTEPES_ModelFormulationElectricity — electricity-sector formulation: demand balance, operating reserves and inertia, storage (ESS),
 unit commitment and ramping, line switching, DC network operation, and the cycle-based network constraints. Granular per-concern functions so
@@ -1665,10 +1665,7 @@ def ACConeWarmStart(OptModel, mTEPES, DirName, CaseName, SolverName, pIndLogCons
     started there spends its first iterations repairing the power balance. The power flow gives it a point where the
     balance already holds.
     """
-    try:
-        from .openTEPES_ProblemSolvingTuning import apply_solver_options
-    except ImportError:
-        from openTEPES.openTEPES_ProblemSolvingTuning import apply_solver_options
+    from .openTEPES_ProblemSolvingTuning import apply_solver_options
 
     if mTEPES.pIndACPowerFlow() != 3:
         return None
@@ -1854,10 +1851,7 @@ def _PowerFlowFromProjection(OptModel, mTEPES, p, sc, st):
     nodal balances and the flow definitions hold at the start. A load level whose power flow does not converge keeps the
     projected point. The worst balance residual at the start is kept in ``mTEPES.pACStartResidual[(p, sc, st)]`` in MW
     and Mvar. Returns ``(converged, load levels, largest slack in MW)``."""
-    try:
-        from .openTEPES_DataConfiguration import ac_branches
-    except ImportError:
-        from openTEPES.openTEPES_DataConfiguration import ac_branches
+    from .openTEPES_DataConfiguration import ac_branches
 
     StartTime = time.time()
     pSBase    = mTEPES.pSBase()

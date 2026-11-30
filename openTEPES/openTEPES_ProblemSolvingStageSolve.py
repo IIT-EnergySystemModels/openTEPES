@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 22, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 """
 
 import os
@@ -13,26 +13,19 @@ from   pyomo.opt.parallel  import SolverManagerFactory
 from   pyomo.contrib       import appsi
 from   pyomo.common.timing import HierarchicalTimer
 
-# Support running this file directly (e.g. VS Code "Run Python File"), where __package__ is empty and the
-# relative imports below have no parent package; fall back to absolute package imports in that case.
-try:
-    from          .openTEPES_ModelFormulationInvestment  import GenerationOperationElecModelFormulationInvestment, GenerationOperationHeatModelFormulationInvestment
-    from          .openTEPES_ModelFormulationElectricity import GenerationOperationModelFormulationDemand, GenerationOperationModelFormulationStorage, GenerationOperationModelFormulationCommitment, GenerationOperationModelFormulationRampMinTime, NetworkSwitchingModelFormulation, NetworkOperationModelFormulation, NetworkCycles, CycleConstraints
-    from           .openTEPES_ModelFormulationElectricity import NetworkACOperationModelFormulation, NetworkACCurrentModelFormulation, NetworkBIMOperationModelFormulation
-    from          .openTEPES_ModelFormulationHydro       import GenerationOperationModelFormulationReservoir
-    from          .openTEPES_ModelFormulationHydrogen    import NetworkH2OperationModelFormulation
-    from          .openTEPES_ModelFormulationHeat        import NetworkHeatOperationModelFormulation
-    from          .openTEPES_SettingUpVariables          import VoltagePenaltyOn
-except ImportError:
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES.openTEPES_ModelFormulationInvestment  import GenerationOperationElecModelFormulationInvestment, GenerationOperationHeatModelFormulationInvestment
-    from openTEPES.openTEPES_ModelFormulationElectricity import GenerationOperationModelFormulationDemand, GenerationOperationModelFormulationStorage, GenerationOperationModelFormulationCommitment, GenerationOperationModelFormulationRampMinTime, NetworkSwitchingModelFormulation, NetworkOperationModelFormulation, NetworkCycles, CycleConstraints
-    from openTEPES.openTEPES_ModelFormulationElectricity import NetworkACOperationModelFormulation, NetworkACCurrentModelFormulation, NetworkBIMOperationModelFormulation
-    from openTEPES.openTEPES_ModelFormulationHydro       import GenerationOperationModelFormulationReservoir
-    from openTEPES.openTEPES_ModelFormulationHydrogen    import NetworkH2OperationModelFormulation
-    from openTEPES.openTEPES_ModelFormulationHeat        import NetworkHeatOperationModelFormulation
-    from openTEPES.openTEPES_SettingUpVariables          import VoltagePenaltyOn
+    __package__ = 'openTEPES'
+from .openTEPES_ModelFormulationInvestment  import GenerationOperationElecModelFormulationInvestment, GenerationOperationHeatModelFormulationInvestment
+from .openTEPES_ModelFormulationElectricity import GenerationOperationModelFormulationDemand, GenerationOperationModelFormulationStorage, GenerationOperationModelFormulationCommitment, GenerationOperationModelFormulationRampMinTime, NetworkSwitchingModelFormulation, NetworkOperationModelFormulation, NetworkCycles, CycleConstraints
+from .openTEPES_ModelFormulationElectricity import NetworkACOperationModelFormulation, NetworkACCurrentModelFormulation, NetworkBIMOperationModelFormulation
+from .openTEPES_ModelFormulationHydro       import GenerationOperationModelFormulationReservoir
+from .openTEPES_ModelFormulationHydrogen    import NetworkH2OperationModelFormulation
+from .openTEPES_ModelFormulationHeat        import NetworkHeatOperationModelFormulation
+from .openTEPES_SettingUpVariables          import VoltagePenaltyOn
 
 timer = HierarchicalTimer()
 

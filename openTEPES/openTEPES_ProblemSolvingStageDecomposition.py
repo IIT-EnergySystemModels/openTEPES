@@ -1,5 +1,5 @@
 ﻿"""
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 22, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 """
 
 import os
@@ -9,14 +9,14 @@ import pandas as pd
 from   pyomo.environ import ConcreteModel, Set, RangeSet, Param, Var, NonNegativeReals, Binary, UnitInterval, Reals, Constraint, Objective, minimize, Suffix
 from   pyomo.opt     import SolverFactory
 
-try:
-    from . import openTEPES_ProblemSolvingStageSolve   as oSS
-    from . import openTEPES_ModelFormulationInvestment as oMFI
-except ImportError:
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES import openTEPES_ProblemSolvingStageSolve   as oSS
-    from openTEPES import openTEPES_ModelFormulationInvestment as oMFI
+    __package__ = 'openTEPES'
+from . import openTEPES_ProblemSolvingStageSolve   as oSS
+from . import openTEPES_ModelFormulationInvestment as oMFI
 
 
 def StageDecomposition(DirName, CaseName, SolverName, OptModel, mTEPES, pIndLogConsole, p, sc, st, _path, pIndCycleFlow):

@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - September 16, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 openTEPES.openTEPES_InputSource — ``InputSource`` ABC, ``open_source()`` factory, and post-read shape helpers shared by every backend.
 
@@ -19,24 +19,18 @@ from pathlib import Path
 
 import pandas as pd
 
-# Support running this file directly (e.g. VS Code "Run Python File"), where __package__ is empty and the relative import below has no parent package;
-# fall back to an absolute package import in that case.
-try:
-    from .openTEPES_InputSchema import (
-        DEFAULT_IDX_COLS,
-        UNPIVOT_SINGLE_ROW,
-        WIDE_TO_LONG,
-        _SPEC_BY_CSV_STEM,
-    )
-except ImportError:
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES.openTEPES_InputSchema import (
-        DEFAULT_IDX_COLS,
-        UNPIVOT_SINGLE_ROW,
-        WIDE_TO_LONG,
-        _SPEC_BY_CSV_STEM,
-    )
+    __package__ = 'openTEPES'
+from .openTEPES_InputSchema import (
+    DEFAULT_IDX_COLS,
+    UNPIVOT_SINGLE_ROW,
+    WIDE_TO_LONG,
+    _SPEC_BY_CSV_STEM,
+)
 
 
 class InputSource(abc.ABC):
@@ -89,16 +83,10 @@ def open_source(path: str | os.PathLike) -> InputSource:
     """
     p = Path(path).expanduser()
     if p.is_dir():
-        try:
-            from .openTEPES_InputCSVSource import CSVSource  # local import keeps duckdb-free environments importing Source.py cleanly
-        except ImportError:
-            from openTEPES.openTEPES_InputCSVSource import CSVSource
+        from .openTEPES_InputCSVSource import CSVSource  # local import keeps duckdb-free environments importing Source.py cleanly
         return CSVSource(p)
     if p.is_file() and p.suffix == ".duckdb":
-        try:
-            from .openTEPES_InputDuckDBSource import DuckDBSource, _HAS_DUCKDB
-        except ImportError:
-            from openTEPES.openTEPES_InputDuckDBSource import DuckDBSource, _HAS_DUCKDB
+        from .openTEPES_InputDuckDBSource import DuckDBSource, _HAS_DUCKDB
         if not _HAS_DUCKDB:
             raise ImportError("duckdb is required to read .duckdb input sources; install it with `pip install duckdb`")
         return DuckDBSource(p)

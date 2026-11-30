@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - September 16, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 Generation operation results, electricity and heat.
 
@@ -14,12 +14,13 @@ import pandas            as     pd
 import altair            as     alt
 from   collections       import defaultdict
 
-try:
-    from          .openTEPES_OutputResultsCommon import _outdir, AreaPlots, PiePlots
-except ImportError:
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES.openTEPES_OutputResultsCommon import _outdir, AreaPlots, PiePlots
+    __package__ = 'openTEPES'
+from .openTEPES_OutputResultsCommon import _outdir, AreaPlots, PiePlots
 
 
 # @profile

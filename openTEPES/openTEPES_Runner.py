@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 23, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 openTEPES.openTEPES_Runner — Mode A and Mode B sweep runner.
 
@@ -22,16 +22,15 @@ import os
 import sys
 from contextlib import contextmanager
 
-try:
-    from          .openTEPES import openTEPES_run
-    from          .openTEPES_ResultAggregate import aggregate
-    from          .openTEPES_ProblemSolvingTuning import _threads
-except ImportError:
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES.openTEPES import openTEPES_run
-    from openTEPES.openTEPES_ResultAggregate import aggregate
-    from openTEPES.openTEPES_ProblemSolvingTuning import _threads
+    __package__ = 'openTEPES'
+from .openTEPES import openTEPES_run
+from .openTEPES_ResultAggregate import aggregate
+from .openTEPES_ProblemSolvingTuning import _threads
 
 
 def _status_dir(case):
@@ -138,12 +137,8 @@ def _worker_thread_budget(backend, n_workers):
 def _run_in_memory(cases, solver_name, *, backend, n_workers, output_spec, gzip_patterns,
                    pIndOutputResults, pIndLogConsole, output_format):
     """Mode B dispatch: read each distinct baseline once, then run every case from it. Returns one summary per case."""
-    try:
-        from          .openTEPES_InputSource import open_source
-        from          .openTEPES_InMemorySource import InMemorySource
-    except ImportError:
-        from openTEPES.openTEPES_InputSource import open_source
-        from openTEPES.openTEPES_InMemorySource import InMemorySource
+    from .openTEPES_InputSource import open_source
+    from .openTEPES_InMemorySource import InMemorySource
 
     for case in cases:
         if not case.out_path:
@@ -275,10 +270,7 @@ def _parser():
 
 def main(argv=None):
     """Command line for a Mode A sweep. Prints one line per case and returns 1 if any case failed, else 0."""
-    try:
-        from .openTEPES_Cases import Case
-    except ImportError:
-        from openTEPES.openTEPES_Cases import Case
+    from .openTEPES_Cases import Case
     args = _parser().parse_args(argv)
     cases = []
     for name in args.cases:
