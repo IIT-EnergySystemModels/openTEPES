@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 26, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 openTEPES.openTEPES_ProblemSolvingStageIter — stage-by-stage formulate-and-solve driver.
 
@@ -26,34 +26,23 @@ import time
 import pyomo.environ as pyo
 from   pyomo.environ import Set
 
-# Support running this file directly (e.g. VS Code "Run Python File"), where __package__ is empty and the
-# relative imports below have no parent package; fall back to absolute package imports in that case.
-try:
-    from .openTEPES_ModelFormulationObjective         import GenerationOperationModelFormulationObjFunct
-    from .openTEPES_ModelFormulationInvestment        import GenerationOperationElecModelFormulationInvestment, GenerationOperationHeatModelFormulationInvestment
-    from .openTEPES_ModelFormulationElectricity       import GenerationOperationModelFormulationDemand, GenerationOperationModelFormulationStorage, GenerationOperationModelFormulationCommitment, GenerationOperationModelFormulationRampMinTime, NetworkSwitchingModelFormulation, NetworkOperationModelFormulation, NetworkCycles, CycleConstraints
-    from .openTEPES_ModelFormulationHydro             import GenerationOperationModelFormulationReservoir
-    from .openTEPES_ModelFormulationHydrogen          import NetworkH2OperationModelFormulation
-    from .openTEPES_ModelFormulationHeat              import NetworkHeatOperationModelFormulation
-    from .openTEPES_ModelFormulationElectricity                import NetworkACOperationModelFormulation, NetworkACCurrentModelFormulation
-    from .openTEPES_ModelFormulationElectricity               import NetworkBIMOperationModelFormulation
-    from .openTEPES_ProblemSolving                    import ProblemSolving, restore_stage_costs
-    from .openTEPES_ProblemSolvingSectorDecomposition import SectorDecomposition
-    from .openTEPES_ProblemSolvingStageDecomposition   import StageDecomposition
-except ImportError:
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES.openTEPES_ModelFormulationObjective         import GenerationOperationModelFormulationObjFunct
-    from openTEPES.openTEPES_ModelFormulationInvestment        import GenerationOperationElecModelFormulationInvestment, GenerationOperationHeatModelFormulationInvestment
-    from openTEPES.openTEPES_ModelFormulationElectricity       import GenerationOperationModelFormulationDemand, GenerationOperationModelFormulationStorage, GenerationOperationModelFormulationCommitment, GenerationOperationModelFormulationRampMinTime, NetworkSwitchingModelFormulation, NetworkOperationModelFormulation, NetworkCycles, CycleConstraints
-    from openTEPES.openTEPES_ModelFormulationHydro             import GenerationOperationModelFormulationReservoir
-    from openTEPES.openTEPES_ModelFormulationHydrogen          import NetworkH2OperationModelFormulation
-    from openTEPES.openTEPES_ModelFormulationHeat              import NetworkHeatOperationModelFormulation
-    from openTEPES.openTEPES_ModelFormulationElectricity                import NetworkACOperationModelFormulation, NetworkACCurrentModelFormulation
-    from openTEPES.openTEPES_ModelFormulationElectricity              import NetworkBIMOperationModelFormulation
-    from openTEPES.openTEPES_ProblemSolving                    import ProblemSolving, restore_stage_costs
-    from openTEPES.openTEPES_ProblemSolvingSectorDecomposition import SectorDecomposition
-    from openTEPES.openTEPES_ProblemSolvingStageDecomposition   import StageDecomposition
+    __package__ = 'openTEPES'
+from .openTEPES_ModelFormulationObjective         import GenerationOperationModelFormulationObjFunct
+from .openTEPES_ModelFormulationInvestment        import GenerationOperationElecModelFormulationInvestment, GenerationOperationHeatModelFormulationInvestment
+from .openTEPES_ModelFormulationElectricity       import GenerationOperationModelFormulationDemand, GenerationOperationModelFormulationStorage, GenerationOperationModelFormulationCommitment, GenerationOperationModelFormulationRampMinTime, NetworkSwitchingModelFormulation, NetworkOperationModelFormulation, NetworkCycles, CycleConstraints
+from .openTEPES_ModelFormulationHydro             import GenerationOperationModelFormulationReservoir
+from .openTEPES_ModelFormulationHydrogen          import NetworkH2OperationModelFormulation
+from .openTEPES_ModelFormulationHeat              import NetworkHeatOperationModelFormulation
+from .openTEPES_ModelFormulationElectricity                import NetworkACOperationModelFormulation, NetworkACCurrentModelFormulation
+from .openTEPES_ModelFormulationElectricity               import NetworkBIMOperationModelFormulation
+from .openTEPES_ProblemSolving                    import ProblemSolving, restore_stage_costs
+from .openTEPES_ProblemSolvingSectorDecomposition import SectorDecomposition
+from .openTEPES_ProblemSolvingStageDecomposition   import StageDecomposition
 
 
 # Single source of truth for the per-stage operation-model build, mirroring OUTPUT_REGISTRY in openTEPES.py. Each entry is

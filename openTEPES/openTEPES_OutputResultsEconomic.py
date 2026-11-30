@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 Marginal, cost-summary, and economic results.
 
@@ -14,16 +14,15 @@ import math
 import pandas            as     pd
 from   collections       import defaultdict
 
-try:
-    from          .openTEPES_OutputResultsCommon import _outdir, PiePlots, LinePlots
-    from          .openTEPES_SettingUpVariables  import VoltagePenaltyOn
-    from          .openTEPES_DataConfiguration   import AreaHasEmissions
-except ImportError:
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES.openTEPES_OutputResultsCommon import _outdir, PiePlots, LinePlots
-    from openTEPES.openTEPES_SettingUpVariables  import VoltagePenaltyOn
-    from openTEPES.openTEPES_DataConfiguration   import AreaHasEmissions
+    __package__ = 'openTEPES'
+from .openTEPES_OutputResultsCommon import _outdir, PiePlots, LinePlots
+from .openTEPES_SettingUpVariables  import VoltagePenaltyOn
+from .openTEPES_DataConfiguration   import AreaHasEmissions
 
 
 def MarginalResults(DirName, CaseName, OptModel, mTEPES, pIndPlotOutput):

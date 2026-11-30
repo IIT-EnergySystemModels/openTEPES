@@ -2,6 +2,10 @@
 
 ## [4.19.1rc] - 2026-11-23 not released in PyPi
 
+- [CHANGED] each module lists its imports once, as relative imports after a short guard for a module run as a file, instead of
+  twice in a `try`/`except ImportError` block.
+- [FIXED] `openTEPES_ModelFormulationObjective.py` and `openTEPES_ProblemSolvingPersistent.py` run as a file from outside the
+  repository root, as "Run Python File" in VS Code does; they failed with an import error.
 - [CHANGED] two AC tests solve the first 12 hours of `9n_AC` instead of the full year, as the other AC solve tests do: the solve
   tests of `test_ac_hvdc_and_setpoints.py` take 12 s instead of 6 min.
 - [CHANGED] the emissions of a hydrogen source (a reformer or an import terminal) are treated as those of a generating unit (#243):

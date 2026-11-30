@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 """
 
 import time
@@ -9,16 +9,14 @@ import pandas        as pd
 from   collections   import defaultdict
 from   pyomo.environ import Set, Param, NonNegativeReals, Reals
 
-# Support running this file directly (e.g. VS Code "Run Python File"), where __package__ is empty and the
-# relative imports below have no parent package; fall back to absolute package imports in that case.
-try:
-    from          .openTEPES_InputSource    import df_to_set_values, InputSource
-    from          .openTEPES_InputCSVSource import CSVSource
-except ImportError:
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES.openTEPES_InputSource    import df_to_set_values, InputSource
-    from openTEPES.openTEPES_InputCSVSource import CSVSource
+    __package__ = 'openTEPES'
+from .openTEPES_InputSource    import df_to_set_values, InputSource
+from .openTEPES_InputCSVSource import CSVSource
 
 # from line_profiler import profile
 
@@ -357,10 +355,7 @@ def InputData(DirName, CaseName, mTEPES, pIndLogConsole, option_overrides=None):
     # RTS-GMLC 1e-4 and pglib case118 1e-6 — a thousandfold spread. Too small and the relaxation buys voltage with current
     # that is not there; too large and it distorts the dispatch, by 16% on RTS-GMLC at 1e-3. IndACRestore is the way to a
     # physical operating point that costs nothing in the objective, so this can be kept small.
-    try:
-        from .openTEPES_ModelFormulationObjective          import AC_CURRENT_PENALTY as pDefaultEps
-    except ImportError:
-        from openTEPES.openTEPES_ModelFormulationObjective import AC_CURRENT_PENALTY as pDefaultEps
+    from .openTEPES_ModelFormulationObjective import AC_CURRENT_PENALTY as pDefaultEps
     par.setdefault('pEpsilonCurrent', pDefaultEps)
     if float(par['pEpsilonCurrent']) < 0.0:
         raise ValueError(f"EpsilonCurrent = {par['pEpsilonCurrent']} is negative; it prices the branch current and must be at least 0")

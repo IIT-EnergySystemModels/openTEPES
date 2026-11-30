@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 22, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 openTEPES.openTEPES_ProblemSolvingResolve — Mode C post-build hot-swap re-solve.
 
@@ -16,15 +16,14 @@ from pyomo.environ import SolverFactory, Constraint, Objective
 from pyomo.opt import TerminationCondition
 from pyomo.core.expr import identify_mutable_parameters
 
-try:
-    from .openTEPES_ProblemSolvingDualExtraction import unfix_for_duals
-    from .openTEPES_ProblemSolvingWarmSweep import enabled as _warm_resolve_enabled, resolve_persistent
-except ImportError:  # direct run: no parent package, so import from the package, as the other modules do
-    import os
-    import sys
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from openTEPES.openTEPES_ProblemSolvingDualExtraction import unfix_for_duals
-    from openTEPES.openTEPES_ProblemSolvingWarmSweep import enabled as _warm_resolve_enabled, resolve_persistent
+    __package__ = 'openTEPES'
+from .openTEPES_ProblemSolvingDualExtraction import unfix_for_duals
+from .openTEPES_ProblemSolvingWarmSweep import enabled as _warm_resolve_enabled, resolve_persistent
 
 
 def _live_mutable_params(OptModel) -> set[str]:

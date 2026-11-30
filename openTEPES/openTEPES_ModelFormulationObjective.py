@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 28, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
 
 openTEPES.openTEPES_ModelFormulationObjective — total-cost objective and the per-stage operation-cost accumulation constraints.
 """
@@ -10,12 +10,14 @@ import math
 from collections import defaultdict
 from pyomo.environ import Constraint, Objective, minimize
 
-try:
-    from          .openTEPES_SettingUpVariables import VoltagePenaltyOn
-    from          .openTEPES_DataConfiguration  import AreaHasEmissions
-except ImportError:
-    from openTEPES.openTEPES_SettingUpVariables import VoltagePenaltyOn
-    from openTEPES.openTEPES_DataConfiguration  import AreaHasEmissions
+# Run as a file (e.g. VS Code "Run Python File"), this module has no package and its relative imports no parent; put the
+# repository first on the path and name the package, so that the other modules are imported from it.
+if not __package__:
+    import os, sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    __package__ = 'openTEPES'
+from .openTEPES_SettingUpVariables import VoltagePenaltyOn
+from .openTEPES_DataConfiguration  import AreaHasEmissions
 
 
 # Module level so that CostSummaryResults reports exactly the penalty the objective charged. Two hard-coded copies would drift, and the cost
