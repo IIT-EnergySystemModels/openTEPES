@@ -1289,11 +1289,11 @@ Period        Scenario    Load level  Node        Hydrogen excess by node [tH2/h
 File `oT_Result_NetworkH2SourceEmission.csv`, only for a case with a hydrogen source (a reformer or an import terminal)
 
 ```{eval-rst}
-============  ==========  ==========  ==========  ================================================
+============  ==========  ==========  ==========  ================================================================
 Identifier                            Header      Description
-====================================  ==========  ================================================
-Period        Scenario    Load level  Node        Emissions of the hydrogen sources by node [tCO2]
-============  ==========  ==========  ==========  ================================================
+====================================  ==========  ================================================================
+Period        Scenario    Load level  Source      Emissions of each hydrogen source, as GenerationEmission [MtCO2]
+============  ==========  ==========  ==========  ================================================================
 ```
 
 ## Heat generation operation

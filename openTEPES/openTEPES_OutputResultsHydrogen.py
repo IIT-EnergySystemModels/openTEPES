@@ -107,11 +107,12 @@ def NetworkH2OperationResults(DirName, CaseName, OptModel, mTEPES):
     StackedResults.pivot_table(index=['level_0','level_1','level_2'          ,'level_5'], columns='level_4', values=0, aggfunc='sum').rename_axis(['Period', 'Scenario', 'LoadLevel', 'Technology'  ], axis=0).oT.write(f'{_path}/oT_Result_BalanceHydrogenPerNode_{CaseName}.csv', sep=',')
     StackedResults.pivot_table(index=['level_0','level_1'                    ,'level_5'], columns='level_3', values=0, aggfunc='sum').rename_axis(['Period', 'Scenario'             , 'Technology'  ], axis=0).oT.write(f'{_path}/oT_Result_BalanceHydrogenPerArea_{CaseName}.csv', sep=',')
 
-    # the emissions of the hydrogen sources are in tCO2: written apart, since summed with the tonnes of hydrogen of the balance they would stop it closing
-    sPSNSRND = [(p,sc,n,nd) for p,sc,n,ar,nd in sPSNARND if r2n[nd]]
-    if sPSNSRND:
-        OutputToFile = pd.Series(data=[sum(OptModel.vH2Production[p,sc,n,sr]()*mTEPES.pProductionEmissionH2[sr] for sr in r2n[nd])*pDuration[p,sc,n] for p,sc,n,nd in sPSNSRND], index=pd.Index(sPSNSRND))
-        OutputToFile.to_frame(name='tCO2').reset_index().pivot_table(index=['level_0','level_1','level_2'], columns='level_3', values='tCO2', aggfunc='sum').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_NetworkH2SourceEmission_{CaseName}.csv', sep=',')
+    # the emissions of the hydrogen sources are written apart, since summed with the tonnes of hydrogen of the balance they would stop it closing;
+    # in MtCO2 and per source, as those of the generating units, so that they add to GenerationEmission and the area limit reads per source
+    if mTEPES.sr:
+        sPSNSR = [(p,sc,n,sr) for p,sc,n in mTEPES.psn for sr in mTEPES.sr]
+        OutputToFile = pd.Series(data=[OptModel.vH2Production[p,sc,n,sr]()*pDuration[p,sc,n]*mTEPES.pProductionEmissionH2[sr]*1e-6 for p,sc,n,sr in sPSNSR], index=pd.Index(sPSNSR))
+        OutputToFile.to_frame(name='MtCO2').reset_index().pivot_table(index=['level_0','level_1','level_2'], columns='level_3', values='MtCO2', aggfunc='sum').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_NetworkH2SourceEmission_{CaseName}.csv', sep=',')
 
     # only with pipes: psnpa is empty otherwise, with a single index level
     if mTEPES.pa:

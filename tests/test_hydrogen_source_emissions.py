@@ -114,6 +114,6 @@ def test_the_emissions_of_a_source_are_written_apart_from_the_hydrogen_balance(t
     assert pSums.abs().to_numpy().max() <= 1e-9 * pBalance['Node_1'].abs().max()
 
     pEmission = pd.read_csv(os.path.join(case_dir, 'oT_Result_NetworkH2SourceEmission_9nH2.csv'), index_col=[0, 1, 2])
-    assert list(pEmission.columns) == ['Node_1']
+    assert list(pEmission.columns) == ['SMR_1']
     for (p, sc, n), t in pTonnes.items():
-        assert pEmission.loc[(p, sc, n), 'Node_1'] == pytest.approx(EMISSION * t, rel=1e-9, abs=1e-12)
+        assert pEmission.loc[(p, sc, n), 'SMR_1'] == pytest.approx(EMISSION * t * 1e-6, rel=1e-9, abs=1e-15)
