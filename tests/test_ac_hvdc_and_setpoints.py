@@ -24,12 +24,12 @@ from openTEPES.openTEPES_InputData import InputData
 from openTEPES.openTEPES_ProblemSolvingTuning import apply_solver_options
 from openTEPES.openTEPES_SettingUpVariables import SettingUpVariables
 
-CASES_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "openTEPES", "cases"))
-
+from case_week import first_hours_of_case
 
 def _clone(tmp_path, source_case, new_name):
+    """Copy the first week of a shipped case into tmp_path under a new name; no test here needs the year."""
     case_dir = tmp_path / new_name
-    shutil.copytree(os.path.join(CASES_DIR, source_case), case_dir)
+    shutil.copytree(os.path.join(first_hours_of_case(source_case), source_case), case_dir)
     for f in os.listdir(case_dir):
         if source_case in f:
             os.rename(case_dir / f, case_dir / f.replace(source_case, new_name))
@@ -354,7 +354,7 @@ def _with_apparent_limit(tmp_path, name, value):
 
 def test_apparent_power_limit_is_off_by_default_and_validated(tmp_path):
     """Off by default; values other than 0 and 1 are refused."""
-    mTEPES, _, _ = _build(CASES_DIR, "9n_AC")
+    mTEPES, _, _ = _build(first_hours_of_case("9n_AC"), "9n_AC")
     assert mTEPES.pIndACApparentPowerLimit() == 0
     d, n = _with_apparent_limit(tmp_path, "9n_AC_apl_bad", 2)
     with pytest.raises(NotImplementedError, match="IndACApparentPowerLimit"):
@@ -496,14 +496,14 @@ def test_gurobi_is_asked_for_duals_on_an_ac_run():
     then fails retrieving Pi, with the solver log still reporting success. The locational prices an
     AC case exists to produce come from those duals.
     """
-    mTEPES, _, _ = _build(CASES_DIR, "9n_AC")
+    mTEPES, _, _ = _build(first_hours_of_case("9n_AC"), "9n_AC")
     solver = SolverFactory("gurobi")
     apply_solver_options(solver, "gurobi", "unused.log", 1, mTEPES)
     assert solver.options.get("QCPDual") == 1
 
 
 def test_gurobi_is_not_asked_for_duals_on_a_dc_run():
-    mTEPES, _, _ = _build(CASES_DIR, "9n")
+    mTEPES, _, _ = _build(first_hours_of_case("9n"), "9n")
     solver = SolverFactory("gurobi")
     apply_solver_options(solver, "gurobi", "unused.log", 1, mTEPES)
     assert solver.options.get("QCPDual") is None
