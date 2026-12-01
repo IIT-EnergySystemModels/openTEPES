@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - December 1, 2026
 """
 
 import os
@@ -151,8 +151,8 @@ def StageSolve(OptModel, mTEPES, DirName, CaseName, SolverName, pIndLogConsole, 
                 pScenFactor = {(p,sc): mTEPES.pDiscountedWeight[p] * mTEPES.pScenProb[p,sc]() for p,sc in mTEPES.ps}
 
                 # operation model o.f. by stage; the H2/heat flags do not depend on the tuple, so they select the whole addend instead of being re-evaluated per tuple
-                # pScenFactor is default-bound: the rule runs at the Objective construction below today, but binding costs nothing and survives a refactor that defers it
-                def eTotalOCost(OptModel, pScenFactor=pScenFactor):
+                # the rule takes the model alone: Pyomo reads a second argument as an index and calls it with None, so pScenFactor cannot be default-bound
+                def eTotalOCost(OptModel):
                     vTotalOCost = sum(pScenFactor[p,sc] * (OptModel.vTotalGCost    [p,sc,n] +
                                                            OptModel.vTotalCCost    [p,sc,n] +
                                                            OptModel.vTotalECost    [p,sc,n] +
@@ -267,7 +267,8 @@ def StageSolve(OptModel, mTEPES, DirName, CaseName, SolverName, pIndLogConsole, 
 
                 # mode 0 was already queued to the solver manager above; only the sequential modes solve here
                 if   mTEPES.pIndSequentialSolving() == 1 or mTEPES.pIndSequentialSolving() == 3:
-                    SolverResults = Solver.solve(OptModel, warmstart=False,                  tee=False,                                         report_timing=False)
+                    # no warmstart argument: the HiGHS interface rejects it, and False is the default of the others
+                    SolverResults = Solver.solve(OptModel, tee=False, report_timing=False)
                     if SolverResults.solver.termination_condition == TerminationCondition.optimal:
                         ObjVal = getattr(OptModel, f'eTotalOCost_{p}_{sc}_{st}').expr()
                         pTotalOCost += ObjVal
