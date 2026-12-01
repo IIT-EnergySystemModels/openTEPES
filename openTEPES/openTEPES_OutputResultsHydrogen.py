@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 30, 2026
 
 Hydrogen network operation results.
 
@@ -93,10 +93,9 @@ def NetworkH2OperationResults(DirName, CaseName, OptModel, mTEPES):
     OutputResults8 = pd.Series(data=[ sum(OptModel.vFlowH2         [p,sc,n,ni,nd,cc]()*pDuration[p,sc,n]                                         for ni,cc in pin [nd] if (p,ni,nd,cc) in mTEPES.ppa)  for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='HydrogenFlowIn'     )
     # the balance table is in tonnes, as the electricity one is in GWh: every rate takes pLoadLevelDuration, the stage weight times the hours of the level
     OutputResults9 = pd.Series(data=[ sum(OptModel.vH2Production   [p,sc,n,sr      ]()*pDuration[p,sc,n]        for sr in r2n[nd])                                                    for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='HydrogenProducedNoElec')
-    OutputResults10= pd.Series(data=[ sum(OptModel.vH2Production   [p,sc,n,sr      ]()*mTEPES.pProductionEmissionH2[sr]*pDuration[p,sc,n] for sr in r2n[nd])                                                    for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='HydrogenSourceEmission')
     OutputResults12= pd.Series(data=[-sum(OptModel.vTotalOutput      [p,sc,n,h2p     ]()*mTEPES.pProductionFunctionH2ToPower[h2p] for h2p in g2n[nd] if (p,h2p) in mTEPES.pg)*pDuration[p,sc,n] for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='ConsumptionH2ToPower'  )
     OutputResults11= pd.Series(data=[ sum(OptModel.vH2StorDischarge[p,sc,n,hs]() - OptModel.vH2StorCharge[p,sc,n,hs]() for hs in s2nd[nd])*pDuration[p,sc,n] for p,sc,n,ar,nd    in sPSNARND  ], index=pd.Index(sPSNARND  )).to_frame(name='HydrogenStorageNet'    )
-    OutputResults  = pd.concat([OutputResults2, OutputResults3, OutputResults4, OutputResults5, OutputResults6, OutputResults7, OutputResults8, OutputResults9, OutputResults10, OutputResults11, OutputResults12], axis=1)
+    OutputResults  = pd.concat([OutputResults2, OutputResults3, OutputResults4, OutputResults5, OutputResults6, OutputResults7, OutputResults8, OutputResults9, OutputResults11, OutputResults12], axis=1)
 
     # Merge duplicate columns that arise when a technology belongs to multiple generator sets
     if OutputResults.columns.duplicated().any():
@@ -107,6 +106,13 @@ def NetworkH2OperationResults(DirName, CaseName, OptModel, mTEPES):
     StackedResults.pivot_table(index=['level_0','level_1','level_2','level_3','level_4'], columns='level_5', values=0, aggfunc='sum').rename_axis(['Period', 'Scenario', 'LoadLevel', 'Area', 'Node'], axis=0).oT.write(f'{_path}/oT_Result_BalanceHydrogenPerTech_{CaseName}.csv', sep=',')
     StackedResults.pivot_table(index=['level_0','level_1','level_2'          ,'level_5'], columns='level_4', values=0, aggfunc='sum').rename_axis(['Period', 'Scenario', 'LoadLevel', 'Technology'  ], axis=0).oT.write(f'{_path}/oT_Result_BalanceHydrogenPerNode_{CaseName}.csv', sep=',')
     StackedResults.pivot_table(index=['level_0','level_1'                    ,'level_5'], columns='level_3', values=0, aggfunc='sum').rename_axis(['Period', 'Scenario'             , 'Technology'  ], axis=0).oT.write(f'{_path}/oT_Result_BalanceHydrogenPerArea_{CaseName}.csv', sep=',')
+
+    # the emissions of the hydrogen sources are written apart, since summed with the tonnes of hydrogen of the balance they would stop it closing;
+    # in MtCO2 and per source, as those of the generating units, so that they add to GenerationEmission and the area limit reads per source
+    if mTEPES.sr:
+        sPSNSR = [(p,sc,n,sr) for p,sc,n in mTEPES.psn for sr in mTEPES.sr]
+        OutputToFile = pd.Series(data=[OptModel.vH2Production[p,sc,n,sr]()*pDuration[p,sc,n]*mTEPES.pProductionEmissionH2[sr]*1e-6 for p,sc,n,sr in sPSNSR], index=pd.Index(sPSNSR))
+        OutputToFile.to_frame(name='MtCO2').reset_index().pivot_table(index=['level_0','level_1','level_2'], columns='level_3', values='MtCO2', aggfunc='sum').rename_axis(['Period', 'Scenario', 'LoadLevel'], axis=0).rename_axis([None], axis=1).oT.write(f'{_path}/oT_Result_NetworkH2SourceEmission_{CaseName}.csv', sep=',')
 
     # only with pipes: psnpa is empty otherwise, with a single index level
     if mTEPES.pa:
