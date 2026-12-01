@@ -1,7 +1,8 @@
 # Change Log
 
-## [4.19.1rc] - 2026-11-23 not released in PyPi
+## [4.19.1rc] - 2026-12-01 not released in PyPi
 
+- [FIXED] control of period existence of generator  in the operating reserve constraints, to avoid the error when a generator is not available in a period.
 - [CHANGED] the AC tests read `9n`, `9n_AC` and `RTS-GMLC_AC` on their first week instead of the full year:
   `test_ac_input.py` takes 39 s instead of 5.5 min, and `test_ac_hvdc_and_setpoints.py` 12 s instead of 71 s.
 - [CHANGED] each module lists its imports once, as relative imports after a short guard for a module run as a file, instead of
