@@ -1,5 +1,5 @@
 ﻿"""
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - December 1, 2026
 """
 
 import math
@@ -214,6 +214,15 @@ def SectorDecomposition(DirName, CaseName, SolverName, OptModel, mTEPES, pIndLog
                 return mMaster.vESSTotalCharge[p,sc,n,eh] / mTEPES.pMinCharge[p,sc,n,eh] == mMaster.vCommitmentCons[p,sc,n,eh] + (mMaster.vCharge2ndBlock[p,sc,n,eh] + mTEPES.pDwReserveActivation * mMaster.vESSReserveDown[p,sc,n,eh] - mTEPES.pUpReserveActivation * mMaster.vESSReserveUp[p,sc,n,eh]) / mTEPES.pMinCharge[p,sc,n,eh]
     setattr(mMaster, f'eESSTotalCharge_{p}_{sc}_{st}', Constraint(mTEPES.n*mTEPES.el, rule=eESSTotalCharge, doc='total charge of an ESS unit [GW]'))
 
+    # this equation is directly taken from ModelFormulation: without it the master problem may give the electrolyzers a charge that cannot meet their outflows,
+    # and the subproblem is infeasible
+    def eEnergyOutflows(mMaster,n,es):
+        if es not in mTEPES.el or (p,sc,es) not in mTEPES.eo:
+            return Constraint.Skip
+        i = mTEPES.n.ord(n)
+        return sum((mMaster.vEnergyOutflows[p,sc,n2,es] - mTEPES.pEnergyOutflows[p,sc,n2,es]())*mTEPES.pDuration[p,sc,n2]() for n2 in n2list[i-mTEPES.pOutflowsTimeStep[es]:i]) == 0.0
+    setattr(mMaster, f'eEnergyOutflows_{p}_{sc}_{st}', Constraint(mTEPES.neso, rule=eEnergyOutflows, doc='energy outflows of an ESS unit [GW]'))
+
     pTotalSCost_it = {itBd: 0.0 for itBd in mMaster.itBd}
     # pMasterCost_it = pd.Series([0.0]*len(mMaster.itBd), index=mMaster.itBd)
 
@@ -287,6 +296,9 @@ def SectorDecomposition(DirName, CaseName, SolverName, OptModel, mTEPES, pIndLog
                 SolverMst.solve(mMaster, tee=False, report_timing=False)
             if SolverName == 'gurobi_persistent':
                 SolverMst.solve(mMaster, tee=False, report_timing=False, warmstart=True, keepfiles=False, load_solutions=True, save_results=False)
+            # any other solver, e.g., HiGHS; without this the master problem was not solved and its values were never computed
+            if SolverName not in ('gurobi', 'gurobi_direct', 'appsi_gurobi', 'gurobi_persistent'):
+                SolverMst.solve(mMaster, tee=False, report_timing=False)
             MstSolvingTime = time.time() - StartTime
             StartTime = time.time()
 
@@ -331,7 +343,8 @@ def SectorDecomposition(DirName, CaseName, SolverName, OptModel, mTEPES, pIndLog
                 # storing the master solution and fixing electrolyzer decisions for the subproblem
                 # the loop variables are pp,scc (not p,sc) on purpose: p,sc are the function arguments and name the log/lp files and the ProblemSolving call
                 for pp,scc,n,el in mTEPES.psnel:
-                    pESSTotalCharge         [itBd,pp,scc,n,el] = 0.0 if itBd == 1 else mMaster.vESSTotalCharge[pp,scc,n,el]()
+                    # the first iteration takes the master solution too, which meets the outflows; a charge fixed to zero did not
+                    pESSTotalCharge         [itBd,pp,scc,n,el] = mMaster.vESSTotalCharge[pp,scc,n,el]() or 0.0
                     # pESSTotalCharge           [itBd,pp,scc,n,el] = OptModel.vESSTotalCharge[pp,scc,n,el]() if itBd == 1 else mMaster.vESSTotalCharge[pp,scc,n,el]()
                     # pCharge2ndBlock         [itBd,pp,scc,n,el] = OptModel.vCharge2ndBlock[pp,scc,n,el]() if itBd == 1 else mMaster.vCharge2ndBlock[pp,scc,n,el]()
                     # pESSReserveUp           [itBd,pp,scc,n,el] = OptModel.vESSReserveUp  [pp,scc,n,el]() if itBd == 1 else mMaster.vESSReserveUp  [pp,scc,n,el]()
@@ -382,16 +395,20 @@ def SectorDecomposition(DirName, CaseName, SolverName, OptModel, mTEPES, pIndLog
             print('  Total system                 cost [MEUR] ', OptModel.vTotalSCost())
 
             # get the duals for the Benders cuts
+            # the marginal is the reduced cost of the charge: the sum of the duals of the rows where it appears, each times its coefficient.
+            # A row that the case does not build (no inventory, no hydrogen network) has no dual and adds nothing
             pESSTotalChargeMarginal = {pKey: 0.0 for pKey in mTEPES.psnel}
             for pp,scc,n,el in mTEPES.psnel:
                 if el in mTEPES.ec:
-                    pESSTotalChargeMarginal    [pp,scc,n,el] -= mTEPES.pDuals[ f"eInstallConESS_{pp}_{scc}_{st}('{n}', '{el}')"]     /mTEPES.pMaxCharge[pp,scc,n,el]
-                pESSTotalChargeMarginal        [pp,scc,n,el] += mTEPES.pDuals[   f"eBalanceElec_{pp}_{scc}_{st}('{n}', '{n2l[el]}')"]
-                pESSTotalChargeMarginal        [pp,scc,n,el] -= mTEPES.pDuals[  f"eESSInventory_{pp}_{scc}_{st}('{n}', '{el}')"]     *mTEPES.pDuration[pp,scc,n]()*math.sqrt(mTEPES.pEfficiency[el])
+                    pESSTotalChargeMarginal    [pp,scc,n,el] -= mTEPES.pDuals.get(f"eInstallConESS_{pp}_{scc}_{st}('{n}', '{el}')", 0.0)     /mTEPES.pMaxCharge[pp,scc,n,el]
+                pESSTotalChargeMarginal        [pp,scc,n,el] += mTEPES.pDuals.get(f"eBalanceElec_{pp}_{scc}_{st}('{n}', '{n2l[el]}')", 0.0)
+                pESSTotalChargeMarginal        [pp,scc,n,el] -= mTEPES.pDuals.get(f"eESSInventory_{pp}_{scc}_{st}('{n}', '{el}')", 0.0)     *mTEPES.pDuration[pp,scc,n]()*math.sqrt(mTEPES.pEfficiency[el])
                 if mTEPES.pShiftTime[el]:
-                    pESSTotalChargeMarginal    [pp,scc,n,el] -= mTEPES.pDuals[  f"eMaxShiftTime_{pp}_{scc}_{st}('{n}', '{el}')"]     *mTEPES.pDuration[pp,scc,n]()*          mTEPES.pEfficiency[el]
-                pESSTotalChargeMarginal        [pp,scc,n,el] -= mTEPES.pDuals[f"eESSTotalCharge_{pp}_{scc}_{st}('{n}', '{el}')"]
-                pESSTotalChargeMarginal        [pp,scc,n,el] -= mTEPES.pDuals[     f"eBalanceH2_{pp}_{scc}_{st}('{n}', '{n2l[el]}')"]*mTEPES.pDuration[pp,scc,n]()/mTEPES.pProductionFunctionH2[el]
+                    pESSTotalChargeMarginal    [pp,scc,n,el] -= mTEPES.pDuals.get(f"eMaxShiftTime_{pp}_{scc}_{st}('{n}', '{el}')", 0.0)     *mTEPES.pDuration[pp,scc,n]()*          mTEPES.pEfficiency[el]
+                pESSTotalChargeMarginal        [pp,scc,n,el] -= mTEPES.pDuals.get(f"eESSTotalCharge_{pp}_{scc}_{st}('{n}', '{el}')", 0.0)
+                # the charge enters the hydrogen balance as a rate, divided by the production function, without the duration
+                if mTEPES.pIndHydrogen():
+                    pESSTotalChargeMarginal    [pp,scc,n,el] -= mTEPES.pDuals.get(f"eBalanceH2_{pp}_{scc}_{st}('{n}', '{n2l[el]}')", 0.0)/mTEPES.pProductionFunctionH2[el]
                 pESSTotalChargeMarginal_it[itBd,pp,scc,n,el] = pESSTotalChargeMarginal[pp,scc,n,el]
 
             # save one row per (iteration, period, scenario, load level) and one independent column per electrolyzer
@@ -446,8 +463,7 @@ def SectorDecomposition(DirName, CaseName, SolverName, OptModel, mTEPES, pIndLog
             if itBd == 1:
                 mMaster.vTheta.free()
                 mMaster.dual = Suffix(direction=Suffix.IMPORT_EXPORT)
-            # force a minimum improvement between iterations
-            mMaster.vTheta.setlb(Z_Upper * (1 - 0.0001))
+            # no lower bound on vTheta near the upper bound: it met the convergence test by construction and stopped the loop after two or three iterations
 
             # add one cut
             new_cut = mMaster.eBd_Cuts.add(eBd_Cuts(mMaster, itBd))

@@ -2,6 +2,14 @@
 
 ## [4.19.1rc] - 2026-11-23 not released in PyPi
 
+- [FIXED] stage decomposition (`IndCompleteProblem = 0`) runs again; since September it stopped with a `TypeError` on every case.
+  It also runs with HiGHS, which rejected an argument of the subproblem solve.
+- [FIXED] sector decomposition (`IndSectorDecomposition = 1`) converges to the cost of the joint solve. Before, it stopped with an
+  error on every bundled case with electrolyzers, or after two or three iterations at a wrong cost: 174,976 MEUR instead of 301.7
+  on a week of `9nH2`. The cut now uses the reduced cost of the electrolyzer charge, and the master problem holds the energy outflows
+  of the electrolyzers and is also solved with HiGHS.
+- [ADDED] tests of the two decompositions against the joint solve, within 2%: stage decomposition on `9n`, and sector decomposition
+  on `9nH2` and `9n_ELZ`.
 - [CHANGED] the AC tests read `9n`, `9n_AC` and `RTS-GMLC_AC` on their first week instead of the full year:
   `test_ac_input.py` takes 39 s instead of 5.5 min, and `test_ac_hvdc_and_setpoints.py` 12 s instead of 71 s.
 - [CHANGED] each module lists its imports once, as relative imports after a short guard for a module run as a file, instead of
