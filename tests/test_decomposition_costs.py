@@ -51,14 +51,17 @@ def test_stage_decomposition_matches_the_joint_solve(tmp_path, capfd):
 
 
 @pytest.mark.solve
-@pytest.mark.parametrize("case_name,outflows", [
-    ("9nH2",   None),       # electrolyzer without storage, feeding the hydrogen network
-    ("9n_ELZ", "Daily"),    # electrolyzer as storage with energy outflows and no hydrogen network; daily, so that one day contains a whole cycle
+@pytest.mark.parametrize("case_name,hours,outflows", [
+    # electrolyzer without storage, feeding the hydrogen network. On 48 hours, HiPO fails with "NaN detected" on two
+    # subproblems, at least on macOS, and they are solved again with another method; Pyomo before 6.10 stopped there.
+    ("9nH2",   48, None),
+    # electrolyzer as storage with energy outflows and no hydrogen network; daily, so that one day contains a whole cycle
+    ("9n_ELZ", 24, "Daily"),
 ])
-def test_sector_decomposition_matches_the_joint_solve(tmp_path, case_name, outflows):
-    _, run_kwargs = _case(case_name, tmp_path / "joint", hours=24, outflows=outflows)
+def test_sector_decomposition_matches_the_joint_solve(tmp_path, case_name, hours, outflows):
+    _, run_kwargs = _case(case_name, tmp_path / "joint", hours=hours, outflows=outflows)
     mJoint = openTEPES_run(**run_kwargs)
-    case_dir, run_kwargs = _case(case_name, tmp_path / "sector", hours=24, outflows=outflows)
+    case_dir, run_kwargs = _case(case_name, tmp_path / "sector", hours=hours, outflows=outflows)
     mSector = openTEPES_run(**run_kwargs, option_overrides={"IndSectorDecomposition": 1})
 
     pConvergence = pd.read_csv(os.path.join(case_dir, f"openTEPES_highs_BendersConvergence_{case_name}.csv"))
