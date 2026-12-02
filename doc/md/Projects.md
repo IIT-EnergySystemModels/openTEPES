@@ -6,6 +6,14 @@ openTEPES documentation master file, created by Andres Ramos
 
 The model has been used in these research projects:
 
+- [Analysis of the impact of data center deployment on the peninsular power system](https://www.iit.comillas.edu/publicacion/proyecto/en/CPD_FUNCAS/analisis-del-impacto-del-despliegue-de-los-centros-de-datos-en-el-sistema-electrico-peninsular),
+  developed for **FUNCAS**. November 2026 - March 2027. [P. Linares](https://www.iit.comillas.edu/people/pedrol), [J.P. Chaves](https://www.iit.comillas.edu/people/jchaves), [R. Cossent](https://www.iit.comillas.edu/people/rcossent), [J. García-González](https://www.iit.comillas.edu/people/javiergg), [A. Ramos](https://www.iit.comillas.edu/people/aramos), [J.F.
+  Gutiérrez](https://www.iit.comillas.edu/people/jgutierrez)
+
+  > It aims to determine the impact of the planned deployment of the data centers in Spain on the Spanish electrical system, in particular the costs of
+  > generating electricity and the operation of the different technologies of generation and storage, under different assumptions of both the configuration of
+  > the system and the operation of the data centers.
+
 - [Application of the ENTSO-E cost-benefit analysis method to Los Guájares pumped-hydro storage 2026](https://www.iit.comillas.edu/publicacion/proyecto/en/VMEnergia_LosGuajares_2025/aplicacion-de-la-metodologia-entso-e-de-analisis-de-coste-beneficio-al-proyecto-de-la-ch-los-guajares-2026),
   developed for **Hidroeléctrica Los Guájares**. October 2026 - November 2026. [A. Ramos](https://www.iit.comillas.edu/people/aramos),
   [L. Olmos](https://www.iit.comillas.edu/people/olmos), [F.
