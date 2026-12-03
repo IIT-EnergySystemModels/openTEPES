@@ -144,7 +144,7 @@ def test_the_time_log_is_written_without_a_cpu_frequency(run, monkeypatch, tmp_p
     if missing:
         monkeypatch.delattr(cli.psutil, "cpu_freq", raising=False)
     else:
-        monkeypatch.setattr(cli.psutil, "cpu_freq", lambda: None)
+        monkeypatch.setattr(cli.psutil, "cpu_freq", lambda: None, raising=False)
     run("--dir", str(tmp_path), "--case", "9n", *ANSWERED)
     with open(tmp_path / "9n" / "openTEPES_time_9n.log") as f:
         assert "physical cores at unknown frequency;" in f.read()
