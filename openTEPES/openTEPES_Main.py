@@ -660,7 +660,7 @@
 # For more information on this, and how to apply and follow the GNU AGPL, see
 # <https://www.gnu.org/licenses/>.
 
-# Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
+# Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - December 3, 2026
 # simplicity and transparency in power systems planning
 
 # Developed by
@@ -877,10 +877,13 @@ def main():
     os.makedirs(_time_log_dir, exist_ok=True)
     _time_log_case_tag = args.case[:-len(".duckdb")] if args.case.endswith(".duckdb") else args.case
     path_to_write_time = os.path.join(_time_log_dir, f'openTEPES_time_{_time_log_case_tag}.log')
+    # some psutil builds have no cpu_freq (seen on a macOS runner), and on some Linux machines it returns None
+    pCPUFreq = psutil.cpu_freq() if hasattr(psutil, 'cpu_freq') else None
+    pCPUFreq = f'{round(pCPUFreq.current/1000,2)} GHz' if pCPUFreq else 'unknown frequency'
     with open(path_to_write_time, 'w') as f:
         f.write(('Elapsed time ' + str(ElapsedTime) + ' s   on ' + platform.node() + ' [' + platform.system() + ' ' +
                  platform.release() + '; ' + str(psutil.cpu_count(logical=False)) + ' ' + platform.processor() +
-                 ' physical cores at ' + str(round(psutil.cpu_freq().current/1000,2)) + ' GHz; ' +
+                 ' physical cores at ' + pCPUFreq + '; ' +
                  str(round(psutil.virtual_memory().total/(1024**3),1)) + ' GB]\n'))
     # Final message
     print('End of the run                ************')

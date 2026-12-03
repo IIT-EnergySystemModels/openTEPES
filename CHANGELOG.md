@@ -1,7 +1,11 @@
 # Change Log
 
-## [4.19.1rc] - 2026-12-01 not released in PyPi
+## [4.19.1rc] - 2026-12-03 not released in PyPi
 
+- [FIXED] `openTEPES_Main` no longer stops when it writes the time log on a machine where psutil gives no CPU frequency:
+  the function is missing on a macOS runner of CI, and returns None on some Linux machines.
+- [ADDED] tests of `openTEPES_Main`: the flags passed to `openTEPES_run`, the defaults at the prompts, the settings outside the case
+  files, the errors on a wrong `--results` or `--option`, the folder of the time log, and one solve of a week of `9n`.
 - [CHANGED] Pyomo 6.10 or later is required. When HiPO failed with "NaN detected", Pyomo 6.9 stopped with a `ValueError` on the
   iteration count of -1, so the solve was never repeated with another method. The sector decomposition test of `9nH2` now
   covers 48 hours, where this happens.
