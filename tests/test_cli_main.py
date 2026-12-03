@@ -20,13 +20,16 @@ ANSWERED = ["--solver", "highs", "--result", "No", "--log", "No"]
 
 @pytest.fixture(autouse=True)
 def settings():
-    """Remove the settings main() writes, before and after each test. monkeypatch.delenv cannot do it: a variable
-    absent when it is called is not removed again when the test ends."""
-    saved = {name: os.environ.pop(name) for name in SETTINGS if name in os.environ}
+    """Put back the settings main() writes as they were before the test. monkeypatch.delenv cannot do it: a variable
+    absent when it is called is not removed again when the test ends. They are not removed before the test, because CI
+    sets OTEPES_THREADS to 1, and HiGHS refuses another thread count in a process that has already solved with one."""
+    saved = {name: os.environ.get(name) for name in SETTINGS}
     yield
-    for name in SETTINGS:
-        os.environ.pop(name, None)
-    os.environ.update(saved)
+    for name, value in saved.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
 
 
 @pytest.fixture
@@ -116,8 +119,9 @@ def test_solver_flags_become_settings_outside_the_case(run, tmp_path):
 
 
 def test_without_solver_flags_no_setting_is_written(run, tmp_path):
+    before = {name: os.environ.get(name) for name in SETTINGS}
     run("--dir", str(tmp_path), "--case", "9n", *ANSWERED)
-    assert not any(name in os.environ for name in SETTINGS)
+    assert {name: os.environ.get(name) for name in SETTINGS} == before
 
 
 @pytest.mark.parametrize("case,out,folder", [
@@ -132,6 +136,18 @@ def test_the_time_log_is_written_where_the_results_go(run, tmp_path, case, out, 
     run(*flags)
     with open(tmp_path / folder / "openTEPES_time_9n.log") as f:
         assert f.read().startswith("Elapsed time ")
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_the_time_log_is_written_without_a_cpu_frequency(run, monkeypatch, tmp_path, missing):
+    # some psutil builds have no cpu_freq (a macOS runner of CI), and on some Linux machines it returns None
+    if missing:
+        monkeypatch.delattr(cli.psutil, "cpu_freq", raising=False)
+    else:
+        monkeypatch.setattr(cli.psutil, "cpu_freq", lambda: None)
+    run("--dir", str(tmp_path), "--case", "9n", *ANSWERED)
+    with open(tmp_path / "9n" / "openTEPES_time_9n.log") as f:
+        assert "physical cores at unknown frequency;" in f.read()
 
 
 @pytest.mark.solve
