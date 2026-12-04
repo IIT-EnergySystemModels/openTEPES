@@ -1,7 +1,8 @@
 # Change Log
 
-## [4.19.1rc] - 2026-12-03 not released in PyPi
+## [4.19.1rc] - 2026-12-04 not released in PyPi
 
+- [FIXED] considering non operating generators in minimum stable time constraint
 - [FIXED] `openTEPES_Main` no longer stops when it writes the time log on a machine where psutil gives no CPU frequency:
   the function is missing on a macOS runner of CI, and returns None on some Linux machines.
 - [ADDED] tests of `openTEPES_Main`: the flags passed to `openTEPES_run`, the defaults at the prompts, the settings outside the case
