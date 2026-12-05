@@ -660,7 +660,7 @@
 # For more information on this, and how to apply and follow the GNU AGPL, see
 # <https://www.gnu.org/licenses/>.
 
-# Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - December 3, 2026
+# Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - December 5, 2026
 # simplicity and transparency in power systems planning
 
 # Developed by
@@ -739,8 +739,8 @@ parser.add_argument('--crossover',            type=int, default=None, choices=[-
 parser.add_argument('--max-theta',            type=float, default=None,
                     help="Nodal voltage angle bound in radians. Default pi/2. The bound is on the nodal angle, not on the difference across a line,"
                          "so on a wide network it can bind at the periphery while every line is inside its own limit; raise it to test whether that is happening."
-                         "The candidate-line Big-M follows it. No effect under the cycle formulation (IndCycleFlow), which closes "
-                         "the loop on flows and leaves the nodal angle in no constraint. Also set by OTEPES_MAX_THETA.")
+                         "The candidate-line Big-M follows it. The cycle formulation (IndCycleFlow) applies it only to the root angle of each "
+                         "tree of its spanning forest, not to the other nodes. Also set by OTEPES_MAX_THETA.")
 parser.add_argument('--zero-ens',             default=False, action="store_true",
                     help="Forbid energy not served instead of penalising it, so the model is infeasible when demand "
                          "cannot be met. Under AC this covers the reactive shortfall as well, but not the reactive "
