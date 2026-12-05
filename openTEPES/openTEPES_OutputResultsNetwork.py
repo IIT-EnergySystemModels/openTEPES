@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - December 05, 2026
 
 Electric network operation results and network map.
 
@@ -26,6 +26,7 @@ from . import openTEPES_DataConfiguration as NM
 from   colour            import Color
 
 from   openTEPES.openTEPES_DataConfiguration import _max_theta
+from   openTEPES.openTEPES_ModelFormulationElectricity import CycleAngles
 
 from .openTEPES_OutputResultsCommon    import _outdir
 from .openTEPES_OutputResultsMapCommon import make_flow_series, pick_snapshot
@@ -142,19 +143,23 @@ def NetworkOperationResults(DirName, CaseName, OptModel, mTEPES):
         OutputToFile.reset_index().oT.write(f'{_path}/oT_Result_NetworkLosses_{CaseName}.csv', index=False, sep=',')
 
     if mTEPES.pIndBinSingleNode() == 0 and mTEPES.pIndPTDF() == 0:
-        OutputToFile = pd.Series(data=[OptModel.vTheta[p,sc,n,nd]()                                   for p,sc,n,nd in mTEPES.psnnd], index=mTEPES.psnnd)
+        # the cycle formulation has no node angles in the problem; they follow from the flows along the tree paths
+        pCycleForm = any(c.name.startswith('eCycleKirchhoff2ndLaw') for c in OptModel.component_objects(active=True))
+        if pCycleForm:
+            pCycleTheta  = CycleAngles(OptModel, mTEPES)
+            OutputToFile = pd.Series(data=[pCycleTheta[p,sc,n,nd]                                 for p,sc,n,nd in mTEPES.psnnd], index=mTEPES.psnnd)
+        else:
+            OutputToFile = pd.Series(data=[OptModel.vTheta[p,sc,n,nd]()                           for p,sc,n,nd in mTEPES.psnnd], index=mTEPES.psnnd)
 
         # warn if the voltage-angle bound (pMaxTheta) is (nearly) binding -- this indicates either an undersized Big-M on AC candidate lines,
         # an overconstrained network, or genuinely insufficient transmission. A binding bound clips the DC-OPF solution non-physically and inflates costs.
         # Read the bound instead of repeating the default: --max-theta / OTEPES_MAX_THETA can raise it, and a warning
         # reported against pi/2 while the run used another value would say the bound binds when it does not, or stay
         # quiet when it does.
-        # Only meaningful while the nodal angle law is in force. CycleConstraints deletes eKirchhoff2ndLaw1
-        # and eKirchhoff2ndLaw2 and closes the loop on flows instead, and those two are the only place
-        # vTheta is tied to a flow. Under the cycle formulation vTheta keeps its bounds and enters no
-        # constraint, so the solver parks it anywhere inside them: a warning read off those values says
-        # nothing about the network, and it can fire on a case that has no angle problem at all.
-        pAngleLawInForce = any(c.name.startswith('eKirchhoff2ndLaw1_') for c in OptModel.component_objects(active=True))
+        # Only meaningful while an angle law ties the angles to the flows: eKirchhoff2ndLaw1 in the nodal formulation, the tree paths in the
+        # cycle formulation. The cycle formulation does not apply the bound to the nodes, so there the warning says where the nodal
+        # formulation would have been clipped.
+        pAngleLawInForce = pCycleForm or any(c.name.startswith('eKirchhoff2ndLaw1_') for c in OptModel.component_objects(active=True))
 
         # A node's angle means something only while something ties it to the reference node.
         # A candidate line left unbuilt ties nothing: its Kirchhoff row is relaxed by the Big-M,
@@ -218,7 +223,10 @@ def NetworkOperationResults(DirName, CaseName, OptModel, mTEPES):
             if pAtBound:
                 nBinding = len(pAtBound)
                 maxAbs   = float(OutputToFile[pAtBound].abs().max())
-                print(f'WARNING: voltage angle bound pMaxTheta = {pMaxThetaVal:.6f} rad is (nearly) binding in {nBinding} (period, scenario, loadlevel, node) entries; max|theta| = {maxAbs:.6f} rad ({maxAbs/pMaxThetaVal*100:.2f} % of the bound).\nInspect oT_Result_NetworkAngle_{CaseName}.csv -- the bound may be clipping the DC-OPF solution.')
+                if pCycleForm:
+                    print(f'WARNING: the voltage angle reaches the bound pMaxTheta = {pMaxThetaVal:.6f} rad in {nBinding} (period, scenario, loadlevel, node) entries; max|theta| = {maxAbs:.6f} rad ({maxAbs/pMaxThetaVal*100:.2f} % of the bound).\nThe cycle formulation does not apply this bound to the nodes, so the nodal formulation (IndCycleFlow = 0) would be clipped there and give a higher cost. Inspect oT_Result_NetworkAngle_{CaseName}.csv.')
+                else:
+                    print(f'WARNING: voltage angle bound pMaxTheta = {pMaxThetaVal:.6f} rad is (nearly) binding in {nBinding} (period, scenario, loadlevel, node) entries; max|theta| = {maxAbs:.6f} rad ({maxAbs/pMaxThetaVal*100:.2f} % of the bound).\nInspect oT_Result_NetworkAngle_{CaseName}.csv -- the bound may be clipping the DC-OPF solution.')
             if nAdrift:
                 print(f'Note: {nAdrift} (period, scenario, loadlevel, node) entries sit at the angle bound with nothing tying them to the reference node. A line left unbuilt, or one with no capacity, leaves the node adrift and the solver parks its angle at one end. Those entries are not counted as binding and say nothing about the network. A node with no line acting on it at all is written N/A in the table.')
 
