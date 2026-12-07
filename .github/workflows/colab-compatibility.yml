@@ -31,4 +31,4 @@ jobs:
 
     - name: Run tests
       run: |
-        pytest -vv -n auto tests/test_run.py
+        pytest -vv -n logical tests/test_run.py
