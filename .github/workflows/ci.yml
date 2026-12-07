@@ -32,27 +32,29 @@ jobs:
       - name: Lint with flake8 (syntax errors only)
         run: flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
 
-  # Fast tier: the tests that do NOT solve a model. Cheap, so it runs on every operating system and
+  # Fast tier: the tests that do NOT solve a model. Cheap, so it runs on Linux and Windows and on
   # every supported Python version. This is where cross-platform and cross-Python problems (imports,
   # packaging, syntax that needs a newer Python) are caught.
   #
-  # All three Pythons on Linux; the ends of the range on macOS and Windows. A version problem is a
+  # All three Pythons on Linux; the ends of the range on Windows. A version problem is a
   # packaging or syntax problem and shows on any platform, and a platform problem shows on any
   # version, so the two middle combinations were only repeating what their neighbours already said.
   #
-  # This tier is not as cheap as its name suggests. It holds the slowest single test in the suite,
-  # reading the RTS-GMLC_AC case at 90 s, and runs 429 s serially. On four workers it is 193 s.
+  # Each job takes 2 to 4 min on CI (December 2026).
   fast:
     name: fast (unit) - ${{ matrix.os }} / py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
-    # macOS only on a push to master. GitHub is sometimes short of hosted macOS runners and cancels a job that finds
-    # none within 15 minutes, which failed pull requests where no test had run.
+    # No macOS here: the macOS solve job runs the unit tests as well, on a push to master.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
         python-version: ["3.11", "3.12", "3.13"]
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"os":"macos-latest","python-version":"3.11"},{"os":"macos-latest","python-version":"3.13"},{"os":"windows-latest","python-version":"3.11"},{"os":"windows-latest","python-version":"3.13"}]' || '[{"os":"windows-latest","python-version":"3.11"},{"os":"windows-latest","python-version":"3.13"}]') }}
+        include:
+          - os: windows-latest
+            python-version: "3.11"
+          - os: windows-latest
+            python-version: "3.13"
 
     steps:
       - uses: actions/checkout@v4
@@ -79,8 +81,8 @@ jobs:
   solve:
     name: solve (full model suite) - ${{ matrix.os }} / py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
-    # macOS only on a push to master. GitHub is sometimes short of hosted macOS runners and cancels a job that finds
-    # none within 15 minutes, which failed pull requests where no test had run.
+    # macOS only on a push to master, and as one job running the whole suite. GitHub is sometimes short of hosted macOS
+    # runners and cancels a job that finds none within 15 minutes; each macOS job was one more chance of that.
     strategy:
       fail-fast: false
       matrix:
@@ -108,7 +110,8 @@ jobs:
         shell: bash
         env:
           OTEPES_HIGHS_SOLVER: ${{ matrix.os == 'windows-latest' && 'choose' || '' }}
-        run: pytest -vv -m solve -n auto --timeout=1800 tests/
+        # macOS runs every test, since it has no fast job; the other systems run the solve tests only.
+        run: pytest -vv -m "${{ matrix.os == 'macos-latest' && 'solve or not solve' || 'solve' }}" -n auto --timeout=1800 tests/
 
   # The same suite with ipopt. HiGHS cannot express a non-linear constraint, so without ipopt the
   # second-order cone, the exact non-linear model and the AC restoration pass are all skipped. The
@@ -184,11 +187,10 @@ jobs:
         shell: bash
         run: uv pip install --system "pandas>=2.2.2,<3"
 
+      # One run instead of two, so the unit tests fill the workers while the longest solves finish.
       - name: Run unit and solve tests
         shell: bash
-        run: |
-          pytest -vv -m "not solve" -n auto tests/
-          pytest -vv -m solve -n auto --timeout=1800 tests/
+        run: pytest -vv -n auto --timeout=1800 tests/
 
   # Docs tier: build the Read the Docs site with warnings treated as errors, so a broken
   # cross-reference, a missing toctree entry, or a bad directive fails the PR. No solver or model
