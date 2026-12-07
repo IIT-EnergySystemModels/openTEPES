@@ -2,6 +2,8 @@
 
 ## [4.19.1rc] - 2026-12-04 not released in PyPi
 
+- [FIXED] a case with variable TTCs no longer stops with "cannot join with no overlapping index names" when its network table
+  also lists a line that is not a real line of the case, such as one retired before the first period.
 - [FIXED] the summary no longer stops with a division by zero when the total investment cost is zero and a line or unit has an
   investment of order 1e-9 left by the solver: each investment cost ratio is then written as 0.
 - [FIXED] the cycle formulation (`IndCycleFlow = 1`) gives the solution of the nodal formulation. Before, it wrote no equation for the
