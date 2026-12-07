@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - December 07, 2026
 
 openTEPES.openTEPES_DataConfiguration — builds the derived sets and parameters on the model: instrumental sets, ESS/RES sets, and the flag-driven branches
 (hydro topology, hydrogen, heat, PTDF). Runs after InputData has read the raw sets and parameters.
@@ -229,8 +229,11 @@ def DataConfiguration(mTEPES, dfs=None, par=None):
 
     par['pIndBinLinePTDF'] = pd.Series(index=mTEPES.la, data=0.0)                                                                            # indicate if the line has a PTDF or not
     if par['pIndVarTTC']:
-        par['pVariableNTCFrw'] = par['pVariableNTCFrw'].reindex(columns=mTEPES.la, fill_value=0.0) * dfs['dfNetwork']['SecurityFactor']      # variable NTC forward  direction because of the security factor
-        par['pVariableNTCBck'] = par['pVariableNTCBck'].reindex(columns=mTEPES.la, fill_value=0.0) * dfs['dfNetwork']['SecurityFactor']      # variable NTC backward direction because of the security factor
+        # the security factor of each line in la, in the order of the columns: the network table can also list lines that are not in la,
+        # and multiplying by its column would then align the two by a join, which fails because their index names differ
+        pLineSecurity = dfs['dfNetwork']['SecurityFactor'].loc[list(mTEPES.la)].to_numpy()
+        par['pVariableNTCFrw'] = par['pVariableNTCFrw'].reindex(columns=mTEPES.la, fill_value=0.0) * pLineSecurity                             # variable NTC forward  direction because of the security factor
+        par['pVariableNTCBck'] = par['pVariableNTCBck'].reindex(columns=mTEPES.la, fill_value=0.0) * pLineSecurity                             # variable NTC backward direction because of the security factor
     if par['pIndPTDF'] == 1:
         # get the level_3, level_4, and level_5 from the multiindex of pVariablePTDF
         PTDF_columns = par['pVariablePTDF'].columns
