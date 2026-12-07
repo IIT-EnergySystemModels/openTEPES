@@ -11,6 +11,11 @@ concurrency:
   # Same reasoning as the CI workflow: supersede a pull request's own run, let master finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # One solver thread per test, as in the CI workflow. With several solver threads per worker the runner is
+  # oversubscribed, and HiGHS returns other optima with the same cost but a different dispatch.
+  OTEPES_THREADS: 1
+
 jobs:
   colab-test:
     runs-on: ubuntu-latest
