@@ -2,6 +2,8 @@
 
 ## [4.19.1rc] - 2026-12-04 not released in PyPi
 
+- [ADDED] the regression solves of eight cases also check energy not served, CO2 emissions and energy by technology, so a
+  change in the dispatch at the same cost fails. Only the totals that are the same under four HiGHS methods are checked.
 - [FIXED] a case with variable TTCs no longer stops with "cannot join with no overlapping index names" when its network table
   also lists a line that is not a real line of the case, such as one retired before the first period.
 - [FIXED] the summary no longer stops with a division by zero when the total investment cost is zero and a line or unit has an
