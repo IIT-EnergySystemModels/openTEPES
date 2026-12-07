@@ -45,23 +45,14 @@ jobs:
   fast:
     name: fast (unit) - ${{ matrix.os }} / py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
-    # GitHub is sometimes short of hosted macOS runners and cancels a job it cannot place within 15 minutes.
-    # A macOS job that fails or is cancelled then does not fail the run; Ubuntu and Windows still decide it.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    # macOS only on a push to master. GitHub is sometimes short of hosted macOS runners and cancels a job that finds
+    # none within 15 minutes, which failed pull requests where no test had run.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
         python-version: ["3.11", "3.12", "3.13"]
-        include:
-          - os: macos-latest
-            python-version: "3.11"
-          - os: macos-latest
-            python-version: "3.13"
-          - os: windows-latest
-            python-version: "3.11"
-          - os: windows-latest
-            python-version: "3.13"
+        include: ${{ fromJSON(github.event_name == 'push' && '[{"os":"macos-latest","python-version":"3.11"},{"os":"macos-latest","python-version":"3.13"},{"os":"windows-latest","python-version":"3.11"},{"os":"windows-latest","python-version":"3.13"}]' || '[{"os":"windows-latest","python-version":"3.11"},{"os":"windows-latest","python-version":"3.13"}]') }}
 
     steps:
       - uses: actions/checkout@v4
@@ -88,13 +79,12 @@ jobs:
   solve:
     name: solve (full model suite) - ${{ matrix.os }} / py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
-    # GitHub is sometimes short of hosted macOS runners and cancels a job it cannot place within 15 minutes.
-    # A macOS job that fails or is cancelled then does not fail the run; Ubuntu and Windows still decide it.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    # macOS only on a push to master. GitHub is sometimes short of hosted macOS runners and cancels a job that finds
+    # none within 15 minutes, which failed pull requests where no test had run.
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["macos-latest","windows-latest"]' || '["windows-latest"]') }}
         python-version: ["3.12"]
 
     steps:
