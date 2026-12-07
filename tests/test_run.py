@@ -39,7 +39,7 @@ def case_7d_system(request, tmp_path):
     afterwards. Duration is truncated globally to the first 168 hours; StageWeight is forced to 52 (one stage stands
     in for the full year); RESEnergy is wiped to disable the annual RES-energy constraint.
 
-    Use ``case_multi_stage_7d_system`` for cases with multiple stages (the global Duration truncation here zeroes out
+    Use ``case_multi_stage_system`` for cases with multiple stages (the global Duration truncation here zeroes out
     stages 2..N, which causes ``pStorageTimeStep`` to fail against ``PositiveIntegers``).
     """
     case_name = request.param
@@ -79,11 +79,13 @@ def case_7d_system(request, tmp_path):
 
 
 @pytest.fixture
-def case_multi_stage_7d_system(request, tmp_path):
+def case_multi_stage_system(request, tmp_path):
     """
-    Multi-stage variant of ``case_7d_system``. Keeps the first 168 hours of each ``(Period, Scenario, Stage)`` group
-    in the Duration table — i.e. one representative week per stage — and leaves ``StageWeight`` as authored (so the
-    stages still cover the full year via their per-stage weights). RESEnergy is wiped to disable the annual constraint.
+    Multi-stage variant of ``case_7d_system``. Keeps the first 72 hours of each ``(Period, Scenario, Stage)`` group
+    in the Duration table, three representative days per stage, and leaves ``StageWeight`` as authored. RESEnergy is
+    wiped to disable the annual constraint. Three days instead of a week keep every stage and period, and solve 9n7y
+    in 34 s instead of 117 s; that solve was the longest test of the suite and set the time of every solve job. With
+    fewer than 72 hours, 9n7y builds no generating unit, so the investment would no longer be part of the test.
 
     Required for cases with multi-stage rolling layouts such as ``9n7y`` (13 stages × 672 h) and ``RTS-GMLC_6y`` —
     the single-stage fixture's global Duration truncation zeroes out stages 2..N and crashes them at
@@ -97,10 +99,10 @@ def case_multi_stage_7d_system(request, tmp_path):
     RESEnergy_csv = os.path.join(case_dir, f"oT_Data_RESEnergy_{case_name}.csv")
     emission_csv  = os.path.join(case_dir, f"oT_Data_Emission_{case_name}.csv")
 
-    # Per-stage truncation: keep first 168 rows of each (Period, Scenario, Stage) group; NaN the rest.
+    # Per-stage truncation: keep first 72 rows of each (Period, Scenario, Stage) group; NaN the rest.
     df = pd.read_csv(duration_csv, index_col=[0, 1, 2]).reset_index()
     df["__rownum"] = df.groupby(["Period", "Scenario", "Stage"]).cumcount()
-    df.loc[df["__rownum"] >= 168, "Duration"] = np.nan
+    df.loc[df["__rownum"] >= 72, "Duration"] = np.nan
     df.drop(columns="__rownum").set_index(["Period", "Scenario", "LoadLevel"]).to_csv(duration_csv)
 
     df = pd.read_csv(RESEnergy_csv, index_col=[0, 1])
@@ -126,7 +128,7 @@ def case_multi_stage_7d_system(request, tmp_path):
 @pytest.fixture
 def case_7d_binary(request, tmp_path):
     """
-    Like ``case_7d_system`` / ``case_multi_stage_7d_system``, but runs on a private copy of the case in a
+    Like ``case_7d_system``, but runs on a private copy of the case in a
     temporary folder and also overrides one or more columns of the ``oT_Data_Option_*`` file. Used to switch
     on a binary investment decision so the integer-investment (MILP) code path is exercised.
 
@@ -136,8 +138,8 @@ def case_7d_binary(request, tmp_path):
     folder per test avoids that. The copy is removed automatically with ``tmp_path``, so there is no restore.
 
     ``request.param`` is a dict: ``{"case": <name>, "multi_stage": <bool>, "options": {<column>: <value>}}``.
-    The Duration / RESEnergy / Stage truncation matches the single- or multi-stage 7-day fixture depending on
-    ``multi_stage``.
+    The Duration / RESEnergy / Stage truncation matches ``case_7d_system``; with ``multi_stage`` it keeps one week
+    per stage, not the three days of ``case_multi_stage_system``.
     """
     cfg = request.param
     case_name = cfg["case"]
@@ -464,10 +466,10 @@ def test_openTEPES_run_from_duckdb(case_7d_system, tmp_path):
 #   9n7y        ✓ losses      ✓ (7 periods 2020-2050) ✓ (13 stages × 4w)    ✓ (one week per stage)
 #
 @pytest.mark.solve
-@pytest.mark.parametrize("case_multi_stage_7d_system,expected_cost", [
-    # 9n7y exercises the multi-stage rolling layout (13 stages × 4-week weight each = 52 weeks / period × 7 periods).
-    # Cost reproducible to 13 significant figures across reruns under HiGHS.
-    ("9n7y", 9047.829359499794),
+@pytest.mark.parametrize("case_multi_stage_system,expected_cost", [
+    # 9n7y exercises the multi-stage rolling layout (13 stages per period × 7 periods), three days per stage.
+    # 9047.829359499794 with one week per stage.
+    ("9n7y", 4334.438483946065),
     # RTS-GMLC_6y stays out, and the measurement the earlier note asked for is why. Reading and configuring it costs
     # 5.3 GB and 85 s BEFORE the solve, and a solve peaked at 11.4 GB without finishing in seven minutes on a 24 GB
     # machine. Runners have 16 GB (14 GB on macOS), so it would sit near the ceiling or exceed it.
@@ -482,14 +484,14 @@ def test_openTEPES_run_from_duckdb(case_7d_system, tmp_path):
     #
     # Making this case run in CI needs a smaller case shipped as data, not a fixture. 9n7y covers the multi-stage
     # rolling layout; what stays uncovered is that layout at RTS-GMLC scale.
-], indirect=["case_multi_stage_7d_system"])
-def test_openTEPES_run_multi_stage(case_multi_stage_7d_system, expected_cost):
+], indirect=["case_multi_stage_system"])
+def test_openTEPES_run_multi_stage(case_multi_stage_system, expected_cost):
     """
-    Parametrized test for multi-stage cases under the per-stage 7-day fixture.
+    Parametrized test for multi-stage cases, three days per stage.
     Asserts that total system cost matches expected value.
     """
-    print("Running multi-stage test case:", case_multi_stage_7d_system["CaseName"])
-    mTEPES = openTEPES_run(**case_multi_stage_7d_system)
+    print("Running multi-stage test case:", case_multi_stage_system["CaseName"])
+    mTEPES = openTEPES_run(**case_multi_stage_system)
 
     assert mTEPES is not None, "Model instance returned is None."
 
