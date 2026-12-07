@@ -220,6 +220,36 @@ def case_7d_binary(request, tmp_path):
 # mechanism). The 7-day fixture truncates Duration globally to the first 168 h and forces StageWeight=52 so one
 # representative week stands in for the full year. For multi-stage rolling (representative weeks per stage), see
 # the test_openTEPES_run_multi_stage block below.
+# Totals of the same solves, next to the cost: energy not served [GWh], CO2 emissions [MtCO2] and energy by technology
+# [GWh], all weighted by the stage weight. A change in the dispatch at the same cost then fails as well. The totals were
+# measured with four HiGHS methods (hipo twice, choose as on Windows CI, and simplex), and only those that agree to 1e-6
+# are kept. Units with no variable cost can swap output at equal cost, so their energy is not unique and is left out:
+# wind, solar and cogeneration in sSEP (up to 3.5 % apart), hydro, solar and wind in RTS-GMLC, and solar and wind in
+# RTS-GMLC_Oper. A technology with no output is left out as well.
+EXPECTED_TOTALS = {
+    "9n"            : {"ENS": 0, "CO2": 0, "ESS": 535.7246575, "Gas": 2971.76347, "Nuclear": 6740.6976, "RES": 722.9382375},
+    "sSEP"          : {"ENS": 0, "CO2": 3.977508858, "CCGT": 7955.017715, "CL_PumpedStorage_Hydro": 391.8129212, "Hydro_UGH": 1157.794081, "Hydropower": 3.582374081, "Nuclear": 8736, "OL_PumpedStorage_Hydro": 3432.965319},
+    "9n_PTDF"       : {"ENS": 0, "CO2": 0, "ESS": 3.942335903, "Gas": 7749.690835, "Nuclear": 1531.926522, "RES": 722.9382368},
+    "9n_heat"       : {"ENS": 0, "CO2": 0.06158255634, "ESS": 534.2151275, "Gas": 2795.543714, "GasCHP": 205.2751878, "Nuclear": 6740.6976, "RES": 722.9382375},
+    "9n_ELZ"        : {"ENS": 0, "CO2": 0, "ESS": 538.0400725, "Gas": 3130.857102, "Nuclear": 6740.6976, "RES": 722.9382375},
+    "NG2030"        : {"ENS": 0, "CO2": 28.92070458, "CCGT": 17620.512, "Hard_Coal": 37974.41214, "Hydro": 50841.3555},
+    "RTS-GMLC"      : {"ENS": 27.93503379, "CO2": 6.474189008, "Coal": 2898.614184, "NG": 6926.091727, "Nuclear": 3062.99136, "Oil": 98.98277593, "Storage": 66.01783399},
+    "RTS-GMLC_Oper" : {"ENS": 0, "CO2": 14.41566423, "Coal": 3392.970481, "Hydro": 4645.8048, "NG": 25407.30421, "Nuclear": 3073.966564, "Storage": 47.00773603},
+}
+
+
+def _totals(mTEPES):
+    """Energy not served, CO2 emissions and energy by technology of a solved model, weighted by the stage weight."""
+    duration = {psn: mTEPES.pLoadLevelDuration[psn]() for psn in mTEPES.psn}
+    technology = {g: gt for gt, g in mTEPES.t2g}
+    totals = {"ENS": sum(mTEPES.vENS[p,sc,n,nd]() * duration[p,sc,n] for p,sc,n,nd in mTEPES.psnnd), "CO2": 0.0}
+    for p,sc,n,g in mTEPES.psng:
+        energy = mTEPES.vTotalOutput[p,sc,n,g]() * duration[p,sc,n]
+        totals[technology[g]] = totals.get(technology[g], 0.0) + energy
+        totals["CO2"] += energy * mTEPES.pEmissionRate[g] * 1e-3    # [MtCO2] = [GWh] * [tCO2/MWh] * 1e-3
+    return totals
+
+
 @pytest.mark.solve
 @pytest.mark.parametrize("case_7d_system,expected_cost", [
     # 9n — minimal 9-node electricity case; reference for new cases per the openTEPES QA page.
@@ -260,7 +290,7 @@ def case_7d_binary(request, tmp_path):
 def test_openTEPES_run(case_7d_system, expected_cost):
     """
     Parametrized test for running openTEPES with 7-day modification.
-    Asserts that total system cost matches expected value.
+    Asserts that total system cost matches expected value, and so do the totals in EXPECTED_TOTALS.
     """
     print("Running test case:", case_7d_system["CaseName"])
     mTEPES = openTEPES_run(**case_7d_system)
@@ -271,6 +301,10 @@ def test_openTEPES_run(case_7d_system, expected_cost):
     print(f"Expected cost: {expected_cost:.5f}, Actual cost: {actual_cost:.5f}")
 
     np.testing.assert_approx_equal(actual_cost, expected_cost)
+
+    totals = _totals(mTEPES)
+    for name, expected in EXPECTED_TOTALS[case_7d_system["CaseName"]].items():
+        assert totals[name] == pytest.approx(expected, rel=1e-6, abs=1e-6), f"{name}: {totals[name]} against {expected}"
 
 
 # === 9n_ELZ: the electrolyzer archetype ===
