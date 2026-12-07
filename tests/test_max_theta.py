@@ -54,12 +54,13 @@ def test_the_big_m_follows_the_bound(monkeypatch):
     assert 2.0 * _max_theta() == pytest.approx(math.pi)
 
 
-def test_the_warning_is_skipped_when_the_cycle_formulation_replaced_the_angle_law():
-    """Under CycleConstraints, vTheta enters no constraint, so a bound-binding warning is noise.
+def test_the_warning_reads_the_angle_law_of_either_formulation():
+    """The bound-binding warning is read only while an angle law ties the angles to the flows.
 
-    ``CycleConstraints`` deletes ``eKirchhoff2ndLaw1`` and ``eKirchhoff2ndLaw2``, which are the only
-    constraints tying ``vTheta`` to a flow. The variable keeps its bounds, so a solver may park it at
-    one of them on a network with no angle problem at all.
+    That is ``eKirchhoff2ndLaw1`` in the nodal formulation. In the cycle formulation, marked by its
+    ``eCycleKirchhoff2ndLaw`` constraints, the angles are computed after the solve from the flows along
+    the tree paths. With neither, vTheta enters no constraint and a solver may park it at one of its
+    bounds on a network with no angle problem at all.
     """
     class _Component:
         def __init__(self, name): self.name = name
@@ -69,10 +70,11 @@ def test_the_warning_is_skipped_when_the_cycle_formulation_replaced_the_angle_la
         def component_objects(self, active=True): return [_Component(n) for n in self._names]
 
     def _in_force(model):
-        return any(c.name.startswith('eKirchhoff2ndLaw1_') for c in model.component_objects(active=True))
+        return any(c.name.startswith(('eKirchhoff2ndLaw1_', 'eCycleKirchhoff2ndLaw')) for c in model.component_objects(active=True))
 
     assert _in_force(_Model(['eKirchhoff2ndLaw1_2030_sc1_st1', 'eBalanceElec_2030_sc1_st1']))
-    assert not _in_force(_Model(['eCycleKirchhoff2ndLawCnd1_2030_sc1_st1', 'eBalanceElec_2030_sc1_st1']))
+    assert _in_force(_Model(['eCycleKirchhoff2ndLawExs_2030_sc1_st1', 'eBalanceElec_2030_sc1_st1']))
+    assert not _in_force(_Model(['eBalanceElec_2030_sc1_st1']))
 
 
 def test_a_node_left_adrift_is_not_reported_as_binding():

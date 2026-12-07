@@ -54,9 +54,9 @@ Here we present the mathematical formulation of the optimization problem solved 
 :math:`r`                Region. Each area belongs to a region :math:`a \in r`
 :math:`c`                Circuit
 :math:`ijc`              Line (initial node, final node, circuit)
-:math:`cy`               Electricity network cycle
-:math:`CY`               Electricity network cycle basis
-:math:`CLC`              AC candidate electricity transmission lines in a certain cycle
+:math:`T`                Spanning forest of the AC lines always in service (cycle formulation)
+:math:`r(i)`             Root node of the tree of node :math:`i` (cycle formulation)
+:math:`P_i`              Lines of the tree path from :math:`r(i)` to node :math:`i`, each with sign :math:`\pm 1` (cycle formulation)
 :math:`EG, CG`           Set of existing and candidate generators
 :math:`EB, CB`           Set of existing and candidate fuel heaters
 :math:`EE, CE`           Set of existing and candidate ESS
@@ -241,7 +241,7 @@ For the sake of clarity, all formulas are defined assuming a 1-hour time step. H
 :math:`X_{ijc}`                            Reactance of an electric transmission line                                                                                                 p.u.
 :math:`SON_{ijc}, SOF_{ijc}`               Minimum switch-on and switch-off state of a line                                                                                           h
 :math:`S_B`                                Base power                                                                                                                                 GW
-:math:`\overline{\theta}'_{cy,i'j'c'}`     Maximum angle used in the cycle Kirchhoff's 2nd law constraint (i.e., disjunctive constraint for a cycle with some AC candidate lines)     rad
+:math:`\overline{\theta}'_{ijc}`            Maximum angle across the cycle of a line outside the spanning forest (disjunctive constraint of the cycle formulation)                     rad
 =========================================  =========================================================================================================================================  =====
 ```
 
@@ -1070,40 +1070,54 @@ Half ohmic losses are linearly approximated as a function of the power flow [GW]
 l^p_{\omega nijc} \geq - \frac{L_{ijc}}{2} f^p_{\omega nijc}, \quad l^p_{\omega nijc} \geq \frac{L_{ijc}}{2} f^p_{\omega nijc} \quad \forall p \omega nijc
 ```
 
-**Cycle constraints** for existing AC lines with DC optimal power flow formulation [rad] «`eCycleKirchhoff2ndLawCnd1`» «`eCycleKirchhoff2ndLawCnd2`». To
-activate these constraints, you must set the `IndCycleFlow` option to 1 in the `oT_Data_Option.csv` file. It usually improves the computational performance of the
-model. See
-the cycle constraints for the AC power flow formulation in the following reference:
+**Cycle formulation** of Kirchhoff's second law, activated with the `IndCycleFlow` option set to 1 in the `oT_Data_Option.csv` file. It replaces
+«`eKirchhoff2ndLaw1`» and «`eKirchhoff2ndLaw2`», and gives the same solution whenever the angle bound does not bind in the nodal formulation. It follows the cycle formulations of the DC optimal power flow and of
+transmission expansion planning:
+
+- J. Hörsch, H. Ronellenfitsch, D. Witthaut, T. Brown "Linear optimal power flow using cycle flows" Electric Power Systems Research 158, 126-135, May
+  2018. [10.1016/j.epsr.2017.12.034](https://doi.org/10.1016/j.epsr.2017.12.034)
+- F. Neumann, T. Brown "Transmission expansion planning using cycle flows" Proceedings of the Eleventh ACM International Conference on Future Energy
+  Systems (e-Energy), 253-263, June 2020. [10.1145/3396851.3397688](https://doi.org/10.1145/3396851.3397688)
+
+and the cycle constraints for the AC power flow formulation in
 
 - E.F. Álvarez, J.C. López, L. Olmos, A. Ramos "An Optimal Expansion Planning of Power Systems Considering Cycle-Based AC Optimal Power Flow" Sustainable
   Energy, Grids and Networks, May 2024. [10.1016/j.segan.2024.101413](https://doi.org/10.1016/j.segan.2024.101413)
 
-Kirchhoff's second law is replaced by a cycle power flow formulation for cycles with only existing AC lines [rad]
+The AC lines always in service (existing, not switchable, with capacity at every load level) form a spanning forest {math}`T`, one tree per part of the
+network they connect. The root of the tree holding the reference node is the reference node. Only the root angles are variables, within the angle bound
+{math}`\overline{\theta}`. The angle of every other node is the angle of its root plus the angle differences along its tree path, and is computed after
+the solve
 
 ```{math}
-\sum_{ijc \in cy} f^p_{\omega nijc} \frac{X_{ijc}}{S_B} = 0 \quad \forall p \omega n,cy, cy \in CY
+\theta^p_{\omega ni} = \theta^p_{\omega n r(i)} - \sum_{jkc \in P_i} \pm f^p_{\omega njkc} \frac{X_{jkc}}{S_B} \quad \forall p \omega ni
 ```
 
-and disjunctive constraints for cycles with some AC candidate lines [rad]
+Every AC line outside the forest closes one cycle with the two tree paths from its ends. For an existing line always in service the angle across the cycle is zero [rad] «`eCycleKirchhoff2ndLawExs`»
 
 ```{math}
--1+ict_{i'j'c'}  \leq \frac{\sum_{ijc \in cy} f^p_{\omega nijc} \frac{X_{ijc}}{S_B}}{\overline{\theta}'_{cy,i'j'c'}} \leq 1-ict_{i'j'c'} \quad \forall p \omega n,cy,i'j'c', cy \in CY, i'j'c' \in CLC
+\Delta^p_{\omega nijc} = \theta^p_{\omega n r(i)} - \theta^p_{\omega n r(j)} - \sum_{klc' \in P_i} \pm f^p_{\omega nklc'} \frac{X_{klc'}}{S_B} + \sum_{klc' \in P_j} \pm f^p_{\omega nklc'} \frac{X_{klc'}}{S_B} - f^p_{\omega nijc} \frac{X_{ijc}}{S_B} = 0 \quad \forall p \omega nijc, ijc \in EL, ijc \notin T
 ```
 
-Flows in existing AC parallel circuits are inversely proportional to their reactances [GW] «`eFlowParallelCandidate1`» «`eFlowParallelCandidate2`»
+The lines shared by the two paths cancel. For a candidate or switchable line the constraint is disjunctive [rad] «`eCycleKirchhoff2ndLawCnd1`»
+«`eCycleKirchhoff2ndLawCnd2`»
 
 ```{math}
-f^p_{\omega nijc} = \frac{X_{ijc'}}{X_{ijc}} f^p_{\omega nijc'} \quad \forall p \omega nijcc', ijc \in EL, ijc' \in EL
+-1+swt^p_{\omega nijc} \leq \frac{\Delta^p_{\omega nijc}}{\overline{\theta}'_{ijc}} \leq 1-swt^p_{\omega nijc} \quad \forall p \omega nijc, ijc \in CL
 ```
 
-and disjunctive constraints ensure that flows in AC candidate parallel circuits are inversely proportional to their reactances [p.u.]
+and an existing line with no capacity at some load levels keeps the equality at the other load levels. Each candidate line closes its own cycle, so the
+formulation is exact for any set of lines built, including a line that joins two trees, whose root angles are variables. {math}`\overline{\theta}'_{ijc}`
+is the angle the line's capacity allows, plus the angle the capacities along the two tree paths allow, plus twice the angle bound when the line joins
+two trees. With a variable TTC, the capacities are the largest over the load levels.
 
-```{math}
--1+ict_{ijc'} \leq \frac{f^p_{\omega nijc} - \frac{X_{ijc'}}{X_{ijc}} f^p_{\omega nijc'}}{\overline{F}^p_{\omega nijc}} \leq 1-ict_{ijc'} \quad \forall p \omega nijcc', ijc \in EL, ijc' \in CL
-```
+The angle bound {math}`\overline{\theta}` is not applied to the nodes other than the roots. It limits each node's angle measured from the reference
+node, so in the nodal formulation where it binds depends on which node is the reference. When it does not bind, both formulations give the same
+solution. When it binds, the cycle formulation gives the lower cost, and the warning on the angle bound marks the nodes where the nodal formulation would
+be clipped.
 
-Given that there are disjunctive constraints, which are only correct with binary AC investment variables, this cycle-based formulation must be used only with
-binary AC investment decisions.
+The disjunctive constraints are only correct with binary AC investment and commitment decisions, so this formulation must be used only with binary AC
+investment decisions.
 
 **AC optimal power flow**. Replaces the DC branch flow equation when `IndACPowerFlow` is different from 0. The value
 selects the formulation: 1 branch flow, 2 bus injection in {math}`W` space, 3 bus injection in rectangular coordinates.

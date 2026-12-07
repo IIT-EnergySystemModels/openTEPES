@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - December 04, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - December 05, 2026
 
 openTEPES.openTEPES_ModelFormulationElectricity — electricity-sector formulation: demand balance, operating reserves and inertia, storage (ESS),
 unit commitment and ramping, line switching, DC network operation, and the cycle-based network constraints. Granular per-concern functions so
@@ -1227,67 +1227,54 @@ def NetworkOperationModelFormulation(OptModel, mTEPES, pIndLogConsole, p, sc, st
 
 # @profile
 def NetworkCycles(mTEPES, pIndLogConsole):
+    """Spanning forest of the AC lines always in service, one per period, for the cycle formulation of Kirchhoff's second law.
+
+    A line is always in service when it is existing and not switchable (lea), exists in the period, and has a capacity above zero at every
+    load level. Each tree is grown breadth first from its root: the reference node for the tree that holds it, the first node by name for
+    the others. For every node it stores the angle difference to its root as a sum of X f / SBase over the lines of the tree path
+    (path), and a bound on that sum from the largest capacity of each line at any load level (pathmax). One circuit of a corridor is the
+    tree line; the others close a cycle of two lines with it."""
     print('Network               Cycles Detection ****')
 
     StartTime = time.time()
 
-    NetworkGraph = nx.Graph()
-    NetworkGraph.add_nodes_from(mTEPES.nd)
-    NetworkGraph.add_edges_from((ni,nf) for ni,nf,cc in mTEPES.lea)
+    pRef  = mTEPES.rf.first()
+    pSB   = mTEPES.pSBase()
+    mTEPES.pCycleForest = {}
+    for p in mTEPES.p:
+        # with a constant TTC a line has the same capacity at every load level, so only its rated capacity is checked. A variable TTC can
+        # exceed the rated capacity, so the largest capacity over the load levels bounds the flow of the line
+        pLines = [la for la in mTEPES.la if (p,*la) in mTEPES.pla]
+        if mTEPES.pIndVarTTC():
+            pLevels = [(sc,n) for pp,sc,n in mTEPES.psn if pp == p]
+            pAlways = [la for la in mTEPES.lea if (p,*la) in mTEPES.pla and all(max(mTEPES.pMaxNTCFrw[p,sc,n,*la](), mTEPES.pMaxNTCBck[p,sc,n,*la]()) > 0.0 for sc,n in pLevels)]
+            pCap    = {la: max(mTEPES.pMaxNTCMax[p,sc,n,*la] for sc,n in pLevels) for la in pLines}
+        else:
+            pAlways = [la for la in mTEPES.lea if (p,*la) in mTEPES.pla and max(value(mTEPES.pLineNTCFrw[la]), value(mTEPES.pLineNTCBck[la])) > 0.0]
+            pCap    = {la: max(abs(value(mTEPES.pLineNTCFrw[la])), abs(value(mTEPES.pLineNTCBck[la]))) for la in pLines}
 
-    # cycles for AC existing lines and non-switchable lines
-    mTEPES.nce = nx.cycle_basis(NetworkGraph, list(mTEPES.rf)[0])
+        pGraph = nx.MultiGraph()
+        pGraph.add_nodes_from(mTEPES.nd)
+        pGraph.add_edges_from((ni,nf,(ni,nf,cc)) for ni,nf,cc in pAlways)
 
-    # determining the set of unique existing circuits (only one in case of several circuits in //) and the parallel circuits.
-    # plain dict counters: the former pandas frames paid a scalar MultiIndex .loc read+write per line
-    pCircuitCount = defaultdict(int)
-    pUniqueList   = []
-    for ni,nf,cc in mTEPES.lea:
-        pCircuitCount[ni,nf] += 1
-        if pCircuitCount[ni,nf] <= 1:
-            pUniqueList.append((ni,nf,cc))
+        pTree, pRoot, pPath, pPathMax, pOrder = set(), {}, {}, {}, []
+        for pComponent in sorted(nx.connected_components(pGraph), key=lambda c: (pRef not in c, sorted(c)[0])):
+            r = pRef if pRef in pComponent else sorted(pComponent)[0]
+            pRoot[r], pPath[r], pPathMax[r] = r, {}, 0.0
+            for u, v in nx.bfs_edges(pGraph.subgraph(pComponent), r):
+                la = next(iter(sorted(pGraph[u][v])))
+                pTree.add(la)
+                # theta_v = theta_u - X f / SBase when the line is written from u to v, + when it is written from v to u
+                pSign = 1.0 if la[:2] == (u, v) else -1.0
+                pPath[v] = dict(pPath[u])
+                pPath[v][la] = pPath[v].get(la, 0.0) - pSign * value(mTEPES.pLineX[la]) / pSB
+                pRoot[v] = r
+                pPathMax[v] = pPathMax[u] + value(mTEPES.pLineX[la]) / pSB * pCap[la]
+                pOrder.append((u, v, la, - pSign * value(mTEPES.pLineX[la]) / pSB))
+        mTEPES.pCycleForest[p] = dict(always=set(pAlways), tree=pTree, root=pRoot, path=pPath, pathmax=pPathMax, cap=pCap, order=pOrder)
 
-    # unique and parallel circuits of existing lines
-    mTEPES.ucte = Set(doc='unique   circuits', initialize=pUniqueList)
-    mTEPES.pct  = Set(doc='parallel circuits', initialize=[br for br in mTEPES.br if pCircuitCount[br] > 1])
-    mTEPES.cye  = RangeSet(0,len(mTEPES.nce)-1)
-
-    # graph with all AC existing and candidate lines
-    NetworkGraph.add_edges_from((ni,nf) for ni,nf,cc in mTEPES.laa)
-
-    # cycles with AC existing and candidate lines
-    mTEPES.ncc = nx.cycle_basis(NetworkGraph, list(mTEPES.rf)[0])
-
-    # cycles added due to considering candidate lines
-    mTEPES.ncd = [nc for nc in mTEPES.ncc if nc not in mTEPES.nce]
-
-    # determining the set of unique existing and candidate circuits (only one in case of several circuits in //).
-    # the parallel-circuit counter of the former version was computed and never used here (pct comes from the existing-lines block above)
-    pCircuitCount = defaultdict(int)
-    pUniqueList   = []
-    for ni,nf,cc in mTEPES.laa:
-        pCircuitCount[ni,nf] += 1
-        if pCircuitCount[ni,nf] <= 1:
-            pUniqueList.append((ni,nf,cc))
-
-    # unique circuits of existing and candidate lines
-    mTEPES.uctc = Set(doc='unique   circuits', initialize=pUniqueList)
-    mTEPES.cyc  = RangeSet(0,len(mTEPES.ncd)-1)
-    # edges of every cycle, computed once instead of per (cycle, candidate line) pair, same hoist as in CycleConstraints. The list keeps the cycle order for
-    # the pBigMTheta sums below; the set makes the membership tests O(1) instead of a scan of the cycle
-    pCycleEdges    = {cyc: list(zip(mTEPES.ncd[cyc], mTEPES.ncd[cyc][1:] + mTEPES.ncd[cyc][:1], strict=True)) for cyc in mTEPES.cyc}
-    pCycleEdgesSet = {cyc: set(pCycleEdges[cyc]) for cyc in mTEPES.cyc}
-    # candidate lines included in every cycle
-    mTEPES.lcac = Set(doc='AC candidate circuits in a cycle', initialize=[(cyc,ni,nf,cc) for cyc,ni,nf,cc in mTEPES.cyc*mTEPES.lca if (ni,nf) in pCycleEdgesSet[cyc] or (nf,ni) in pCycleEdgesSet[cyc]])
-
-    # plain dict instead of a DataFrame filled with one scalar .loc write per matching cell and converted with .to_dict() at the end
-    pBigMTheta = {(cyc,nii,nff,ccc): 0.0 for cyc,nii,nff,ccc in mTEPES.cyc*mTEPES.lca}
-    for cyc,nii,nff,ccc in mTEPES.cyc*mTEPES.lca:
-        if (nii,nff) in pCycleEdgesSet[cyc] or (nff,nii) in pCycleEdgesSet[cyc]:
-            pBigMTheta[cyc,nii,nff,ccc] = (sum(max(mTEPES.pLineNTCBck[ni,nf,cc],mTEPES.pLineNTCFrw[ni,nf,cc]) * mTEPES.pLineX[ni,nf,cc] / mTEPES.pSBase for ni,nf in pCycleEdges[cyc] for cc in mTEPES.cc if (ni,nf,cc) in mTEPES.uctc and (ni!=nii or nf!=nff)) +
-                                           sum(max(mTEPES.pLineNTCBck[ni,nf,cc],mTEPES.pLineNTCFrw[ni,nf,cc]) * mTEPES.pLineX[ni,nf,cc] / mTEPES.pSBase for nf,ni in pCycleEdges[cyc] for cc in mTEPES.cc if (ni,nf,cc) in mTEPES.uctc and (ni!=nii or nf!=nff)) )
-
-    mTEPES.pBigMTheta = Param(mTEPES.cyc, mTEPES.lca, initialize=pBigMTheta, doc='big M for an AC candidate line in a cycle [rad]')
+        if pIndLogConsole:
+            print(f'Period {p}: {len(set(pRoot.values()))} trees, {len(pTree)} tree lines')
 
     CyclesDetectionTime = time.time() - StartTime
     if pIndLogConsole:
@@ -1296,67 +1283,112 @@ def NetworkCycles(mTEPES, pIndLogConsole):
 
 # @profile
 def CycleConstraints(OptModel, mTEPES, pIndLogConsole, p, sc, st):
+    """Kirchhoff's second law on cycles of line flows, in place of eKirchhoff2ndLaw1 and eKirchhoff2ndLaw2.
+
+    Every AC line outside the spanning forest of NetworkCycles closes one fundamental cycle: the line and the two tree paths from its ends.
+    The angle difference across it is the difference of the two path sums, plus the difference of the root angles when its ends lie in
+    different trees. Then
+      - an existing line always in service gives an equality (eCycleKirchhoff2ndLawExs);
+      - a candidate or switchable line gives the equality relaxed by a Big-M times (1 - commitment) (eCycleKirchhoff2ndLawCnd1/2), and an
+        existing line with no capacity at some load levels gives the equality at the other load levels only.
+    Each candidate line closes its own cycle, so the formulation is exact for any set of lines built. A candidate between two trees is
+    exact as well, because the root angles are variables.
+
+    The node angles are not variables of this formulation: only the root angles are, within pMaxTheta, and the reference node is fixed at
+    zero. The bound pMaxTheta on the other nodes is therefore not applied. The two formulations give the same solution whenever that bound
+    does not bind in the nodal formulation. When it binds, this one gives the lower cost; the bound is measured from the reference node, so
+    where it binds depends on which node is the reference. The angles are computed after the solve by CycleAngles."""
     print('Network              cycle constraints ****')
 
     StartTime = time.time()
 
-    # edges of every cycle, computed once instead of twice per constraint row
-    pCycleEdges = {cyc: list(zip(mTEPES.ncd[cyc], mTEPES.ncd[cyc][1:] + mTEPES.ncd[cyc][:1], strict=True)) for cyc in mTEPES.cyc}
+    if mTEPES.pIndPTDF():
+        return
 
-    # hoisted: a rule fires once per index, the flag cannot change during the build
-    pPTDF = mTEPES.pIndPTDF()
-
-    # parallel (existing, candidate) circuit pairs, filtered once: none of these conditions depends on n, and the dense product used to call the rule
-    # |n|*|pct|*|cc|*|c2| times only to skip every non-pair (the list keeps the pct, cc, c2 nesting order of the dense product)
-    pParallelPairs = [(ni,nf,cc,c2) for ni,nf in mTEPES.pct for cc in mTEPES.cc for c2 in mTEPES.c2 if cc < c2 and (ni,nf,cc) in mTEPES.lea and (ni,nf,c2) in mTEPES.lca]
+    pForest  = mTEPES.pCycleForest[p]
+    pRoot, pPath, pPathMax, pAlways = pForest['root'], pForest['path'], pForest['pathmax'], pForest['always']
+    pSB      = mTEPES.pSBase()
+    pMaxTh   = max(mTEPES.pMaxTheta[p,sc,n,nd]() for n in mTEPES.n for nd in mTEPES.nd)
 
     # remove the Kirchhoff's second law for AC existing and candidate lines
     OptModel.del_component(getattr(OptModel, f'eKirchhoff2ndLaw1_{p}_{sc}_{st}'))
     OptModel.del_component(getattr(OptModel, f'eKirchhoff2ndLaw2_{p}_{sc}_{st}'))
 
-    #%% cycle Kirchhoff's second law with some candidate lines
-    # this equation is formulated for every AC candidate line included in the cycle
-    def eCycleKirchhoff2ndLawCnd1(OptModel,n,cyc,nii,nff,cc):
-        if pPTDF or (p,nii,nff,cc) not in mTEPES.pla:
-            return Constraint.Skip
-        return (sum(OptModel.vFlowElec[p,sc,n,ni,nf,cc] * mTEPES.pLineX[ni,nf,cc] / mTEPES.pSBase for ni,nf in pCycleEdges[cyc] for cc in mTEPES.cc if (ni,nf,cc) in mTEPES.uctc) -
-                sum(OptModel.vFlowElec[p,sc,n,ni,nf,cc] * mTEPES.pLineX[ni,nf,cc] / mTEPES.pSBase for nf,ni in pCycleEdges[cyc] for cc in mTEPES.cc if (ni,nf,cc) in mTEPES.uctc) ) / mTEPES.pBigMTheta[cyc,nii,nff,cc] <=   1 - OptModel.vLineCommit[p,sc,n,nii,nff,cc]
-    setattr(OptModel, f'eCycleKirchhoff2ndLawCnd1_{p}_{sc}_{st}', Constraint(mTEPES.n*mTEPES.lcac, rule=eCycleKirchhoff2ndLawCnd1, doc='cycle flow for with some AC candidate lines [rad]'))
+    # the cycle of each line, written once; the lines shared by the two tree paths cancel
+    pCycle = {}
+    def CycleCoefficients(ni,nf,cc):
+        if (ni,nf,cc) not in pCycle:
+            pCoef = defaultdict(float)
+            for la,a in pPath[ni].items():
+                pCoef[la] += a
+            for la,a in pPath[nf].items():
+                pCoef[la] -= a
+            pCoef[ni,nf,cc] -= value(mTEPES.pLineX[ni,nf,cc]) / pSB
+            pCycle[ni,nf,cc] = {la: a for la,a in pCoef.items() if a != 0.0}
+        return pCycle[ni,nf,cc]
+
+    def CycleAngle(n,ni,nf,cc):
+        """theta_ni - theta_nf - X f / SBase, written on the tree [rad]"""
+        pRoots = OptModel.vTheta[p,sc,n,pRoot[ni]] - OptModel.vTheta[p,sc,n,pRoot[nf]] if pRoot[ni] != pRoot[nf] else 0.0
+        return pRoots + sum(a * OptModel.vFlowElec[p,sc,n,la] for la,a in CycleCoefficients(ni,nf,cc).items())
+
+    pLines    = [(ni,nf,cc) for ni,nf,cc in mTEPES.laa if (p,ni,nf,cc) in mTEPES.pla and (ni,nf,cc) not in pForest['tree']]
+    pExisting = [la for la in pLines if la     in pAlways]
+    pOther    = [la for la in pLines if la not in pAlways]
+
+    def eCycleKirchhoff2ndLawExs(OptModel,n,ni,nf,cc):
+        return CycleAngle(n,ni,nf,cc) == 0.0
+    setattr(OptModel, f'eCycleKirchhoff2ndLawExs_{p}_{sc}_{st}', Constraint(mTEPES.n, pExisting, rule=eCycleKirchhoff2ndLawExs, doc='cycle of an existing AC line [rad]'))
 
     if pIndLogConsole:
-        print('eCycleKirchhoff2ndLC1     ... ', len(getattr(OptModel, f'eCycleKirchhoff2ndLawCnd1_{p}_{sc}_{st}')), ' rows')
+        print('eCycleKirchhoff2ndLawExs  ... ', len(getattr(OptModel, f'eCycleKirchhoff2ndLawExs_{p}_{sc}_{st}')), ' rows')
 
-    def eCycleKirchhoff2ndLawCnd2(OptModel,n,cyc,nii,nff,cc):
-        if pPTDF or (p,nii,nff,cc) not in mTEPES.pla:
+    def BigM(ni,nf,cc):
+        # the angle across the cycle is bounded by the capacities along the two tree paths, plus twice the angle bound of the roots when
+        # the line joins two trees. The node angles have no bound here, so twice the angle bound does not cap the path term
+        pFlowAngle = value(mTEPES.pLineX[ni,nf,cc]) / pSB * pForest['cap'][ni,nf,cc]
+        pPathAngle = pPathMax[ni] + pPathMax[nf] + (2.0 * pMaxTh if pRoot[ni] != pRoot[nf] else 0.0)
+        return 1.001 * (pPathAngle + pFlowAngle)
+
+    def eCycleKirchhoff2ndLawCnd1(OptModel,n,ni,nf,cc):
+        if mTEPES.pMaxNTCFrw[p,sc,n,ni,nf,cc] + mTEPES.pMaxNTCBck[p,sc,n,ni,nf,cc] == 0.0:
             return Constraint.Skip
-        return (sum(OptModel.vFlowElec[p,sc,n,ni,nf,cc] * mTEPES.pLineX[ni,nf,cc] / mTEPES.pSBase for ni,nf in pCycleEdges[cyc] for cc in mTEPES.cc if (ni,nf,cc) in mTEPES.uctc) -
-                sum(OptModel.vFlowElec[p,sc,n,ni,nf,cc] * mTEPES.pLineX[ni,nf,cc] / mTEPES.pSBase for nf,ni in pCycleEdges[cyc] for cc in mTEPES.cc if (ni,nf,cc) in mTEPES.uctc) ) / mTEPES.pBigMTheta[cyc,nii,nff,cc] >= - 1 + OptModel.vLineCommit[p,sc,n,nii,nff,cc]
-    setattr(OptModel, f'eCycleKirchhoff2ndLawCnd2_{p}_{sc}_{st}', Constraint(mTEPES.n*mTEPES.lcac, rule=eCycleKirchhoff2ndLawCnd2, doc='cycle flow for with some AC candidate lines [rad]'))
+        if (ni,nf,cc) in mTEPES.lca:
+            return CycleAngle(n,ni,nf,cc) / BigM(ni,nf,cc) <=   1 - OptModel.vLineCommit[p,sc,n,ni,nf,cc]
+        return CycleAngle(n,ni,nf,cc) == 0.0
+    setattr(OptModel, f'eCycleKirchhoff2ndLawCnd1_{p}_{sc}_{st}', Constraint(mTEPES.n, pOther, rule=eCycleKirchhoff2ndLawCnd1, doc='cycle of an AC candidate or switchable line [rad]'))
 
     if pIndLogConsole:
-        print('eCycleKirchhoff2ndLC2     ... ', len(getattr(OptModel, f'eCycleKirchhoff2ndLawCnd2_{p}_{sc}_{st}')), ' rows')
+        print('eCycleKirchhoff2ndLawCnd1 ... ', len(getattr(OptModel, f'eCycleKirchhoff2ndLawCnd1_{p}_{sc}_{st}')), ' rows')
 
-    def eFlowParallelCandidate1(OptModel,n,ni,nf,cc,c2):
-        if pPTDF:
+    def eCycleKirchhoff2ndLawCnd2(OptModel,n,ni,nf,cc):
+        if (ni,nf,cc) not in mTEPES.lca or mTEPES.pMaxNTCFrw[p,sc,n,ni,nf,cc] + mTEPES.pMaxNTCBck[p,sc,n,ni,nf,cc] == 0.0:
             return Constraint.Skip
-        return (OptModel.vFlowElec[p,sc,n,ni,nf,cc] - OptModel.vFlowElec[p,sc,n,ni,nf,c2] * mTEPES.pLineX[ni,nf,c2] / mTEPES.pLineX[ni,nf,cc]) / max(mTEPES.pMaxNTCBck[p,sc,n,ni,nf,cc],mTEPES.pMaxNTCFrw[p,sc,n,ni,nf,cc]) <=   1 - OptModel.vLineCommit[p,sc,n,ni,nf,c2]
-    setattr(OptModel, f'eFlowParallelCandidate1_{p}_{sc}_{st}', Constraint(mTEPES.n, pParallelPairs, rule=eFlowParallelCandidate1, doc='unitary flow for each AC candidate parallel circuit [p.u.]'))
+        return CycleAngle(n,ni,nf,cc) / BigM(ni,nf,cc) >= - 1 + OptModel.vLineCommit[p,sc,n,ni,nf,cc]
+    setattr(OptModel, f'eCycleKirchhoff2ndLawCnd2_{p}_{sc}_{st}', Constraint(mTEPES.n, pOther, rule=eCycleKirchhoff2ndLawCnd2, doc='cycle of an AC candidate or switchable line [rad]'))
 
     if pIndLogConsole:
-        print('eFlowParallelCnddate1     ... ', len(getattr(OptModel, f'eFlowParallelCandidate1_{p}_{sc}_{st}')), ' rows')
-
-    def eFlowParallelCandidate2(OptModel,n,ni,nf,cc,c2):
-        if pPTDF:
-            return Constraint.Skip
-        return (OptModel.vFlowElec[p,sc,n,ni,nf,cc] - OptModel.vFlowElec[p,sc,n,ni,nf,c2] * mTEPES.pLineX[ni,nf,c2] / mTEPES.pLineX[ni,nf,cc]) / max(mTEPES.pMaxNTCBck[p,sc,n,ni,nf,cc],mTEPES.pMaxNTCFrw[p,sc,n,ni,nf,cc]) >= - 1 + OptModel.vLineCommit[p,sc,n,ni,nf,c2]
-    setattr(OptModel, f'eFlowParallelCandidate2_{p}_{sc}_{st}', Constraint(mTEPES.n, pParallelPairs, rule=eFlowParallelCandidate2, doc='unitary flow for each AC candidate parallel circuit [p.u.]'))
-
-    if pIndLogConsole:
-        print('eFlowParallelCnddate2     ... ', len(getattr(OptModel, f'eFlowParallelCandidate2_{p}_{sc}_{st}')), ' rows')
+        print('eCycleKirchhoff2ndLawCnd2 ... ', len(getattr(OptModel, f'eCycleKirchhoff2ndLawCnd2_{p}_{sc}_{st}')), ' rows')
 
     CycleFlowTime = time.time() - StartTime
     if pIndLogConsole:
         print('Generating cycle flow constraints       ... ', round(CycleFlowTime), 's')
+
+
+def CycleAngles(OptModel, mTEPES):
+    """Node angles of a solved cycle formulation [rad], keyed (p,sc,n,nd).
+
+    Each node's angle is its root's angle plus X f / SBase along its tree path, taken in the breadth-first order of NetworkCycles so that
+    a node's parent is known before the node. A root that no constraint reached has no value; its island is then given an angle of zero,
+    which only sets the offset of an island that holds no reference node."""
+    pTheta = {}
+    for p,sc,n in mTEPES.psn:
+        pForest = mTEPES.pCycleForest[p]
+        th = {r: OptModel.vTheta[p,sc,n,r].value or 0.0 for r in set(pForest['root'].values())}
+        for u, v, la, a in pForest['order']:
+            th[v] = th[u] + a * (OptModel.vFlowElec[p,sc,n,la].value or 0.0)
+        pTheta.update(((p,sc,n,nd), th[nd]) for nd in mTEPES.nd)
+    return pTheta
 
 # ======================================================================================================================
 # Bus injection AC formulation, in W space and in rectangular coordinates

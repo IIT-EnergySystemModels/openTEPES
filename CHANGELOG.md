@@ -2,6 +2,11 @@
 
 ## [4.19.1rc] - 2026-12-04 not released in PyPi
 
+- [FIXED] the cycle formulation (`IndCycleFlow = 1`) gives the solution of the nodal formulation. Before, it wrote no equation for the
+  cycles of the existing lines, so their flows broke Kirchhoff's second law: on a week of `sSEP` it built three lines instead of
+  four, at 1249.73 instead of 1258.69 MEUR. It is now written on the fundamental cycles of a spanning forest. It does not apply
+  the angle bound to the nodes, so it gives a lower cost where that bound binds in the nodal formulation; the angle warning marks
+  those nodes.
 - [FIXED] considering non operating generators in minimum stable time constraint
 - [FIXED] `openTEPES_Main` no longer stops when it writes the time log on a machine where psutil gives no CPU frequency:
   the function is missing on a macOS runner of CI, and returns None on some Linux machines.
