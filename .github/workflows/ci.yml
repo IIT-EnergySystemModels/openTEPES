@@ -45,6 +45,9 @@ jobs:
   fast:
     name: fast (unit) - ${{ matrix.os }} / py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
+    # GitHub is sometimes short of hosted macOS runners and cancels a job it cannot place within 15 minutes.
+    # A macOS job that fails or is cancelled then does not fail the run; Ubuntu and Windows still decide it.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -85,6 +88,9 @@ jobs:
   solve:
     name: solve (full model suite) - ${{ matrix.os }} / py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
+    # GitHub is sometimes short of hosted macOS runners and cancels a job it cannot place within 15 minutes.
+    # A macOS job that fails or is cancelled then does not fail the run; Ubuntu and Windows still decide it.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
