@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - December 07, 2026
 
 System summary, flexibility, and reliability results.
 
@@ -123,30 +123,30 @@ def OperationSummaryResults(DirName, CaseName, OptModel, mTEPES):
     VREInvCostCapacity = sum(pGenInvCost[p,gc] for p,gc in mTEPES.pgc if gc in mTEPES.re)
 
     K01     = pd.Series(data={'Ratio Fossil Fuel Generation/Total Generation [%]'                       : (FossilFuelGeneration / TotalGeneration   *1e2) if pAnyEmissionData else math.nan}).to_frame(name='Value')
-    if GenInvestmentCost:
+    if GenInvestmentCost and TotalInvestmentCost:
         K02 = pd.Series(data={'Ratio Generation Investment Cost/Total Investment Cost [%]'              : GenInvestmentCost    / TotalInvestmentCost*1e2}).to_frame(name='Value')
     else:
         K02 = pd.Series(data={'Ratio Generation Investment Cost/Total Investment Cost [%]'              : 0.0                                           }).to_frame(name='Value')
-    if GenRetirementCost:
+    if GenRetirementCost and TotalInvestmentCost:
         K03 = pd.Series(data={'Ratio Generation Retirement Cost/Total Investment Cost [%]'              : GenRetirementCost    / TotalInvestmentCost*1e2}).to_frame(name='Value')
     else:
         K03 = pd.Series(data={'Ratio Generation Retirement Cost/Total Investment Cost [%]'              : 0.0                                           }).to_frame(name='Value')
     K05b = pd.DataFrame()
-    if ReactiveInvestmentCost:
+    if ReactiveInvestmentCost and TotalInvestmentCost:
         K05b = pd.Series(data={'Ratio Reactive Compensation Investment Cost/Total Investment Cost [%]'    : ReactiveInvestmentCost / TotalInvestmentCost*1e2}).to_frame(name='Value')
-    if NetInvestmentCost:
+    if NetInvestmentCost and TotalInvestmentCost:
         K05 = pd.Series(data={'Ratio Network Investment Cost/Total Investment Cost [%]'                 : NetInvestmentCost    / TotalInvestmentCost*1e2}).to_frame(name='Value')
     else:
         K05 = pd.Series(data={'Ratio Network Investment Cost/Total Investment Cost [%]'                 : 0.0                                           }).to_frame(name='Value')
-    if RsrInvestmentCost:
+    if RsrInvestmentCost and TotalInvestmentCost:
         K04 = pd.Series(data={'Ratio Reservoir Investment Cost/Total Investment Cost [%]'               : RsrInvestmentCost    / TotalInvestmentCost*1e2}).to_frame(name='Value')
     else:
         K04 = pd.Series(data={'Ratio Reservoir Investment Cost/Total Investment Cost [%]'               : 0.0                                           }).to_frame(name='Value')
-    if H2InvestmentCost:
+    if H2InvestmentCost and TotalInvestmentCost:
         K10 = pd.Series(data={'Ratio Hydrogen Investment Cost/Total Investment Cost [%]'               : H2InvestmentCost     / TotalInvestmentCost*1e2}).to_frame(name='Value')
     else:
         K10 = pd.Series(data={'Ratio Hydrogen Investment Cost/Total Investment Cost [%]'               : 0.0                                           }).to_frame(name='Value')
-    if HeatInvestmentCost:
+    if HeatInvestmentCost and TotalInvestmentCost:
         K11 = pd.Series(data={'Ratio Heat Investment Cost/Total Investment Cost [%]'                   : HeatInvestmentCost   / TotalInvestmentCost*1e2}).to_frame(name='Value')
     else:
         K11 = pd.Series(data={'Ratio Heat Investment Cost/Total Investment Cost [%]'                   : 0.0                                           }).to_frame(name='Value')

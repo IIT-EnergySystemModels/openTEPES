@@ -2,6 +2,8 @@
 
 ## [4.19.1rc] - 2026-12-04 not released in PyPi
 
+- [FIXED] the summary no longer stops with a division by zero when the total investment cost is zero and a line or unit has an
+  investment of order 1e-9 left by the solver: each investment cost ratio is then written as 0.
 - [FIXED] the cycle formulation (`IndCycleFlow = 1`) gives the solution of the nodal formulation. Before, it wrote no equation for the
   cycles of the existing lines, so their flows broke Kirchhoff's second law: on a week of `sSEP` it built three lines instead of
   four, at 1249.73 instead of 1258.69 MEUR. It is now written on the fundamental cycles of a spanning forest. It does not apply
