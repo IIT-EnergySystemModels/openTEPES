@@ -14,6 +14,7 @@ env:
   # One solver thread per process, so that the workers below share the runner's cores instead of each
   # asking for half of them. openTEPES reads this in openTEPES_ProblemSolvingTuning._threads.
   # "-n logical" starts one worker per virtual CPU. "-n auto" counts physical cores and started only two of four.
+  # "--dist loadgroup" keeps the tests of an xdist_group on one worker, so a solve they share runs only once.
   OTEPES_THREADS: 1
 
 jobs:
@@ -67,7 +68,7 @@ jobs:
 
       - name: Run unit tests (no solve)
         shell: bash
-        run: pytest -vv -m "not solve" -n logical tests/
+        run: pytest -vv -m "not solve" -n logical --dist loadgroup tests/
 
   # Solve tier: the full model suite (every case, multi-stage, Benders). The model maths is the same
   # on every platform, so re-solving on all combinations adds little. We solve once per operating
@@ -112,7 +113,7 @@ jobs:
         env:
           OTEPES_HIGHS_SOLVER: ${{ matrix.os == 'windows-latest' && 'choose' || '' }}
         # macOS runs every test, since it has no fast job; the other systems run the solve tests only.
-        run: pytest -vv -m "${{ matrix.os == 'macos-latest' && 'solve or not solve' || 'solve' }}" -n logical --timeout=1800 tests/
+        run: pytest -vv -m "${{ matrix.os == 'macos-latest' && 'solve or not solve' || 'solve' }}" -n logical --dist loadgroup --timeout=1800 tests/
 
   # The same suite with ipopt. HiGHS cannot express a non-linear constraint, so without ipopt the
   # second-order cone, the exact non-linear model and the AC restoration pass are all skipped. The
@@ -162,7 +163,7 @@ jobs:
 
       - name: Run solve tests (per-test timeout guards a stuck solver)
         shell: bash -l {0}
-        run: pytest -vv -m solve -n logical --timeout=1800 tests/
+        run: pytest -vv -m solve -n logical --dist loadgroup --timeout=1800 tests/
 
   # Pandas 2 floor: the lock pins pandas 3, but pyproject still supports pandas 2 (>=2.2.2,<4), so
   # nothing would exercise the older end of the range. This job installs the lock, pins pandas back to
@@ -191,7 +192,7 @@ jobs:
       # One run instead of two, so the unit tests fill the workers while the longest solves finish.
       - name: Run unit and solve tests
         shell: bash
-        run: pytest -vv -n logical --timeout=1800 tests/
+        run: pytest -vv -n logical --dist loadgroup --timeout=1800 tests/
 
   # Docs tier: build the Read the Docs site with warnings treated as errors, so a broken
   # cross-reference, a missing toctree entry, or a bad directive fails the PR. No solver or model

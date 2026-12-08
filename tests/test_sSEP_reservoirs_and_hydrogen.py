@@ -24,6 +24,9 @@ from case_week import week_of_case, rows_of
 
 CASE = "sSEP"
 
+# One worker for every test here, so that the shared solve runs once (see test_cycle_flow.py).
+pytestmark = pytest.mark.xdist_group("sSEP_reservoirs_and_hydrogen")
+
 
 @pytest.fixture(scope="module")
 def solved(tmp_path_factory):
