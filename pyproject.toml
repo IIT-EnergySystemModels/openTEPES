@@ -44,4 +44,5 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 markers = [
   "solve: builds and solves an openTEPES model (slow; needs an LP/MIP solver). Run with '-m solve'; skip with '-m \"not solve\"'.",
+  "large: solves one of the four largest cases (9n7y, NG2030, RTS-GMLC, RTS-GMLC_Oper). CI runs these on Linux only.",
 ]

@@ -113,7 +113,9 @@ jobs:
         env:
           OTEPES_HIGHS_SOLVER: ${{ matrix.os == 'windows-latest' && 'choose' || '' }}
         # macOS runs every test, since it has no fast job; the other systems run the solve tests only.
-        run: pytest -vv -m "${{ matrix.os == 'macos-latest' && 'solve or not solve' || 'solve' }}" -n logical --dist loadgroup --timeout=1800 tests/
+        # The four largest cases are marked "large" and run only on Linux, in the pandas 2 job and the Colab workflow.
+        # They took 378 of 2103 worker seconds on Windows and 252 of 1667 on macOS.
+        run: pytest -vv -m "${{ matrix.os == 'macos-latest' && 'not large' || 'solve and not large' }}" -n logical --dist loadgroup --timeout=1800 tests/
 
   # The AC tests with ipopt. HiGHS cannot express a non-linear constraint, so without ipopt the
   # second-order cone, the exact non-linear model and the AC restoration pass are all skipped. The
@@ -177,6 +179,8 @@ jobs:
   # Cutting this down to the solves that read a case or write results was tried and dropped. In
   # parallel the whole solve suite is 114 s against 97 s for that subset, because one multi-stage test
   # sets the floor either way, so the narrower run bought 17 s and gave up coverage.
+  #
+  # This is also the only job of this workflow that solves the four cases marked "large".
   pandas2:
     name: pandas 2 floor (unit + solve) - ubuntu-latest / py3.12
     runs-on: ubuntu-latest
