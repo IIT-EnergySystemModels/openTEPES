@@ -2,6 +2,8 @@
 
 ## [4.19.1rc] - 2026-12-04 not released in PyPi
 
+- [FIXED] a HiGHS solve with HiPO that ends with model status Unknown is solved again with the method HiGHS chooses. Before, its
+  solution was used without a warning, though its cost could be wrong (6e-3 MEUR on 9n7y, issue #268).
 - [ADDED] the regression solves of eight cases also check energy not served, CO2 emissions and energy by technology, so a
   change in the dispatch at the same cost fails. Only the totals that are the same under four HiGHS methods are checked.
 - [FIXED] a case with variable TTCs no longer stops with "cannot join with no overlapping index names" when its network table

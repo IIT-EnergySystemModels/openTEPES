@@ -1,7 +1,8 @@
-"""A HiPO solve that returns no solution is solved again with the method HiGHS chooses.
+"""A HiPO solve that returns no solution, or one of unknown status, is solved again with the method HiGHS chooses.
 
 HiGHS 1.16's HiPO sometimes stops with "NaN detected" on a small LP, and Pyomo then raises
-NoFeasibleSolutionError. These tests use a stand-in solver, so no HiGHS is needed.
+NoFeasibleSolutionError. It can also return a solution whose model status is Unknown, and Pyomo raises nothing.
+These tests use a stand-in solver, so no HiGHS is needed.
 """
 import pytest
 from pyomo.contrib.solver.common.util import NoFeasibleSolutionError
@@ -84,3 +85,34 @@ def test_a_hipo_solve_that_failed_for_another_reason_is_still_solved_again():
     solver._solver_model = _HighsStatus("kSolveError")
     assert _solve_without_duals_if_unavailable(solver, object()) == "results"
     assert solver.methods == ["hipo", "choose"]
+
+
+class _UnknownWithHipo(_Solver):
+    """Returns a solution with model status Unknown while the method is HiPO, and an optimal one otherwise."""
+
+    def solve(self, model, **kwargs):
+        method = self.options["solver"] if "solver" in self.options else None
+        self.methods.append(method)
+        self._solver_model = _HighsStatus("kUnknown" if method == "hipo" else "kOptimal")
+        return method
+
+
+def test_a_hipo_solution_of_unknown_status_is_solved_again_with_choose():
+    solver = _UnknownWithHipo("hipo")
+    assert _solve_without_duals_if_unavailable(solver, object()) == "choose"
+    assert solver.methods == ["hipo", "choose"]
+    assert solver.options["solver"] == "hipo"
+
+
+def test_an_optimal_hipo_solution_is_kept():
+    solver = _Solver("hipo")
+    solver.solve = lambda model, **kwargs: (solver.methods.append("hipo"), setattr(solver, "_solver_model", _HighsStatus("kOptimal")), "results")[-1]
+    assert _solve_without_duals_if_unavailable(solver, object()) == "results"
+    assert solver.methods == ["hipo"]
+
+
+def test_an_unknown_status_with_another_method_is_left_alone():
+    solver = _UnknownWithHipo("choose")
+    solver.solve = lambda model, **kwargs: (solver.methods.append("choose"), setattr(solver, "_solver_model", _HighsStatus("kUnknown")), "results")[-1]
+    assert _solve_without_duals_if_unavailable(solver, object()) == "results"
+    assert solver.methods == ["choose"]

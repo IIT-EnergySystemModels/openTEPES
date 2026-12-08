@@ -1,5 +1,5 @@
 """
-Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - November 29, 2026
+Open Generation, Storage, and Transmission Operation and Expansion Planning Model with RES and ESS (openTEPES) - December 8, 2026
 openTEPES.openTEPES_ProblemSolving — per-stage solve orchestrator.
 
 Composes the three Layer 5.a primitives:
@@ -80,28 +80,43 @@ def _termination_without_solution(Solver, pError):
 
 
 def _solve_with_hipo_fallback(Solver, OptModel, **kwargs):
-    """Solve, and if HiGHS's HiPO method returns no solution, solve again and let HiGHS choose the method.
+    """Solve, and if HiGHS's HiPO method returns no solution or one of unknown status, solve again and let HiGHS choose the method.
 
     HiPO, the interior point method of HiGHS 1.16, sometimes stops with "Internal error: NaN detected" on small LPs.
     HiGHS then reports a solve error and Pyomo raises NoFeasibleSolutionError. This happened now and then on the
     PTDF test in CI. The model itself is fine, so the stage is solved again with the "choose" method. A truly
     infeasible model fails the second solve as well, and that error is raised.
+
+    HiPO can also stagnate and return a solution that HiGHS, after postsolve, marks as model status Unknown. On 9n7y
+    this took 20 min on some Linux CI runners and gave a cost 6e-3 MEUR too low (issue #268). Pyomo raises nothing
+    and loads that solution, so the status is checked here and the stage is solved again in the same way.
     """
-    try:
-        return Solver.solve(OptModel, **kwargs)
-    except NoFeasibleSolutionError:
+    def _is_hipo():
         # Pyomo's HiGHS options object does not return set values through .get(), so test membership and index it
-        if 'solver' not in Solver.options or Solver.options['solver'] != 'hipo':
-            raise
-        # A solve stopped by a limit is not a HiPO failure. Solving again would hit the same limit and double the time.
-        if _stopped_at_a_limit(Solver):
-            raise
-        print('### WARNING: HiGHS (HiPO) returned no solution. Solving again and letting HiGHS choose the method.')
+        pOptions = getattr(Solver, 'options', None)
+        return pOptions is not None and 'solver' in pOptions and pOptions['solver'] == 'hipo'
+
+    def _solve_with_choose():
         Solver.options['solver'] = 'choose'
         try:
             return Solver.solve(OptModel, **kwargs)
         finally:
             Solver.options['solver'] = 'hipo'
+
+    try:
+        pResults = Solver.solve(OptModel, **kwargs)
+    except NoFeasibleSolutionError:
+        if not _is_hipo():
+            raise
+        # A solve stopped by a limit is not a HiPO failure. Solving again would hit the same limit and double the time.
+        if _stopped_at_a_limit(Solver):
+            raise
+        print('### WARNING: HiGHS (HiPO) returned no solution. Solving again and letting HiGHS choose the method.')
+        return _solve_with_choose()
+    if _is_hipo() and _highs_status(Solver) == 'kUnknown':
+        print('### WARNING: HiGHS (HiPO) returned a solution of unknown status. Solving again and letting HiGHS choose the method.')
+        return _solve_with_choose()
+    return pResults
 
 
 def _solve_without_duals_if_unavailable(Solver, OptModel, **kwargs):
