@@ -485,11 +485,16 @@ def test_openTEPES_run_from_duckdb(case_7d_system, tmp_path):
     # Making this case run in CI needs a smaller case shipped as data, not a fixture. 9n7y covers the multi-stage
     # rolling layout; what stays uncovered is that layout at RTS-GMLC scale.
 ], indirect=["case_multi_stage_system"])
-def test_openTEPES_run_multi_stage(case_multi_stage_system, expected_cost):
+def test_openTEPES_run_multi_stage(case_multi_stage_system, expected_cost, monkeypatch):
     """
     Parametrized test for multi-stage cases, three days per stage.
     Asserts that total system cost matches expected value.
+
+    HiGHS chooses the method here instead of using HiPO. On some Linux CI runners HiPO took 20 to 27 min on 9n7y
+    and ended with model status Unknown and a cost 6e-3 MEUR too low (December 2026). Locally it solves in 20 s.
+    The other solve tests still use HiPO.
     """
+    monkeypatch.setenv("OTEPES_HIGHS_SOLVER", "choose")
     print("Running multi-stage test case:", case_multi_stage_system["CaseName"])
     mTEPES = openTEPES_run(**case_multi_stage_system)
 
