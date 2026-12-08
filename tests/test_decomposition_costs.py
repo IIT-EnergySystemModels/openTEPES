@@ -52,9 +52,9 @@ def test_stage_decomposition_matches_the_joint_solve(tmp_path, capfd):
 
 @pytest.mark.solve
 @pytest.mark.parametrize("case_name,hours,outflows", [
-    # electrolyzer without storage, feeding the hydrogen network. On 48 hours, HiPO fails with "NaN detected" on two
-    # subproblems, at least on macOS, and they are solved again with another method; Pyomo before 6.10 stopped there.
-    ("9nH2",   48, None),
+    # electrolyzer without storage, feeding the hydrogen network. 24 hours take 65 Benders iterations. 48 hours took 141
+    # to 163 and 2.5 min on the Windows CI runner, and 36 hours take only 3, too few to test the cuts.
+    ("9nH2",   24, None),
     # electrolyzer as storage with energy outflows and no hydrogen network; daily, so that one day contains a whole cycle
     ("9n_ELZ", 24, "Daily"),
 ])

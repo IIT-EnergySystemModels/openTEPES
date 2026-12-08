@@ -2,6 +2,8 @@
 
 ## [4.19.1rc] - 2026-12-04 not released in PyPi
 
+- [CHANGED] CI keeps the tests that share one solve on the same worker, so the solve runs once. The sector decomposition test
+  of 9nH2 covers 24 hours instead of 48, which needed 141 to 163 Benders iterations.
 - [FIXED] a HiGHS solve with HiPO that ends with model status Unknown is solved again with the method HiGHS chooses. Before, its
   solution was used without a warning, though its cost could be wrong (6e-3 MEUR on 9n7y, issue #268).
 - [ADDED] the regression solves of eight cases also check energy not served, CO2 emissions and energy by technology, so a

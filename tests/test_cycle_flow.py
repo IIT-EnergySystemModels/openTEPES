@@ -25,6 +25,10 @@ from case_week import week_of_case
 CASE = "sSEP"
 OPTIONS = {"IndBinNetInvest": 1, "IndBinLineCommit": 1}
 
+# The three solves are shared by every test here. With "--dist loadgroup" pytest-xdist keeps these tests on one worker,
+# so the solves run once and not once on each worker that receives one of the tests.
+pytestmark = pytest.mark.xdist_group("cycle_flow")
+
 
 def _solve(tmp_path, monkeypatch, cycle, edit=None):
     apply = PS.apply_solver_options
