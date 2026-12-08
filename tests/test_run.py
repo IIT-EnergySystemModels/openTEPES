@@ -278,14 +278,14 @@ def _totals(mTEPES):
     # the hydrogen network path is covered by sSEP. Added in PR #128, changed to this archetype later.
     ("9n_ELZ",     242.89492215294186),
     # NG2030 — Nigeria 2030 baseline, multi-area state-level network (~37 nodes). Single-node mode active.
-    ("NG2030",    1041.3415582681946),
+    pytest.param("NG2030", 1041.3415582681946, marks=pytest.mark.large),
     # RTS-GMLC — single-stage variant of the GMLC reference system; exercises ramp and min-up/down-time binaries.
-    ("RTS-GMLC",  1091.0943444941825),
+    pytest.param("RTS-GMLC", 1091.0943444941825, marks=pytest.mark.large),
     # RTS-GMLC_Oper — the same system with investment switched off, so the operation-only path is covered on a case
     # with commitment binaries. About 30 s and 1.1 GB peak under this fixture, and reproducible across reruns.
     # 1902.3351794278512 until its 19 weekly hydro units kept their own inventory interval, 24 load levels instead of
     # one. A relaxation, so the cost falls 0.010 %. The two expansion cases do not move; the balance is slack there.
-    ("RTS-GMLC_Oper", 1902.1380580752227),
+    pytest.param("RTS-GMLC_Oper", 1902.1380580752227, marks=pytest.mark.large),
     # RTS24 (single area of RTS-GMLC) shows HiGHS non-determinism — three identical runs returned 1107.185,
     # 1107.400, and 1110.174. Covered indirectly by RTS-GMLC; not parametrised here.
 ], indirect=["case_7d_system"])
@@ -469,7 +469,7 @@ def test_openTEPES_run_from_duckdb(case_7d_system, tmp_path):
 @pytest.mark.parametrize("case_multi_stage_system,expected_cost", [
     # 9n7y exercises the multi-stage rolling layout (13 stages per period × 7 periods), three days per stage.
     # 9047.829359499794 with one week per stage.
-    ("9n7y", 4334.438483946065),
+    pytest.param("9n7y", 4334.438483946065, marks=pytest.mark.large),
     # RTS-GMLC_6y stays out, and the measurement the earlier note asked for is why. Reading and configuring it costs
     # 5.3 GB and 85 s BEFORE the solve, and a solve peaked at 11.4 GB without finishing in seven minutes on a 24 GB
     # machine. Runners have 16 GB (14 GB on macOS), so it would sit near the ceiling or exceed it.
