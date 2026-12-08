@@ -2,6 +2,8 @@
 
 ## [4.19.1rc] - 2026-12-04 not released in PyPi
 
+- [CHANGED] the CI job with ipopt runs only the two AC test files, which contain every test that needs ipopt. The rest of the
+  solve suite already runs in the other solve jobs.
 - [CHANGED] CI installs pytest below 9.2. pytest 9.2 ignores the test groups of pytest-xdist 3.8, so the tests that share one
   solve ran it once on each worker.
 - [CHANGED] CI keeps the tests that share one solve on the same worker, so the solve runs once. The sector decomposition test

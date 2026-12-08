@@ -115,16 +115,20 @@ jobs:
         # macOS runs every test, since it has no fast job; the other systems run the solve tests only.
         run: pytest -vv -m "${{ matrix.os == 'macos-latest' && 'solve or not solve' || 'solve' }}" -n logical --dist loadgroup --timeout=1800 tests/
 
-  # The same suite with ipopt. HiGHS cannot express a non-linear constraint, so without ipopt the
+  # The AC tests with ipopt. HiGHS cannot express a non-linear constraint, so without ipopt the
   # second-order cone, the exact non-linear model and the AC restoration pass are all skipped. The
   # cone is convex, so a local optimum is the global one; this checks those paths build and solve,
   # and is not a conic solver certifying the bound.
+  #
+  # Only the two files that use ipopt run here. The rest of the solve suite is the same as in the
+  # pandas 2 job, the Windows and macOS jobs and the Colab workflow, and here it took 1220 of 1563
+  # worker seconds. A new test that needs ipopt goes in one of these two files, or is added below.
   #
   # Linux only: ipopt's convergence depends on how MUMPS was built, and a platform-dependent NLP is a
   # flaky test waiting to happen. ipopt is the only package here that has to come from conda, so it is
   # the only one asked of conda; everything else installs from the lock, which is cached.
   solve-ipopt:
-    name: solve (full model suite, with ipopt) - ubuntu-latest / py3.12
+    name: solve (AC tests, with ipopt) - ubuntu-latest / py3.12
     runs-on: ubuntu-latest
 
     steps:
@@ -163,7 +167,7 @@ jobs:
 
       - name: Run solve tests (per-test timeout guards a stuck solver)
         shell: bash -l {0}
-        run: pytest -vv -m solve -n logical --dist loadgroup --timeout=1800 tests/
+        run: pytest -vv -m solve -n logical --dist loadgroup --timeout=1800 tests/test_ac_input.py tests/test_ac_hvdc_and_setpoints.py
 
   # Pandas 2 floor: the lock pins pandas 3, but pyproject still supports pandas 2 (>=2.2.2,<4), so
   # nothing would exercise the older end of the range. This job installs the lock, pins pandas back to
