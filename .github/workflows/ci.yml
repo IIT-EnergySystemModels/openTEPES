@@ -152,7 +152,7 @@ jobs:
         run: |
           conda install -y -c conda-forge ipopt
           uv pip install --system -r requirements.lock
-          uv pip install --system pytest pytest-timeout pytest-xdist "highspy==1.16.0" "highspy-extras==1.16.0"
+          uv pip install --system "pytest<9.2" pytest-timeout pytest-xdist "highspy==1.16.0" "highspy-extras==1.16.0"
           pip install -e .
 
       - name: Report which solvers this runner has

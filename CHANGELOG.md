@@ -2,6 +2,8 @@
 
 ## [4.19.1rc] - 2026-12-04 not released in PyPi
 
+- [CHANGED] CI installs pytest below 9.2. pytest 9.2 ignores the test groups of pytest-xdist 3.8, so the tests that share one
+  solve ran it once on each worker.
 - [CHANGED] CI keeps the tests that share one solve on the same worker, so the solve runs once. The sector decomposition test
   of 9nH2 covers 24 hours instead of 48, which needed 141 to 163 Benders iterations.
 - [FIXED] a HiGHS solve with HiPO that ends with model status Unknown is solved again with the method HiGHS chooses. Before, its

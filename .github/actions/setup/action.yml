@@ -26,7 +26,9 @@ runs:
       shell: bash
       run: |
         uv pip install --system -r requirements.lock
-        uv pip install --system pytest
+        # pytest 9.2 ignores the xdist_group marks of pytest-xdist 3.8, so "--dist loadgroup" no longer keeps a
+        # group on one worker. Remove the bound once pytest-xdist releases its fix (pytest-dev/pytest-xdist#1407).
+        uv pip install --system "pytest<9.2"
         pip install -e .
         if [ -n '${{ inputs.extra }}' ]; then
           uv pip install --system ${{ inputs.extra }}
