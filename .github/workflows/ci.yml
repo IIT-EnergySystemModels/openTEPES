@@ -78,8 +78,8 @@ jobs:
   #
   # The tests are independent -- each works in its own temporary folder -- so they run in parallel, one
   # solver thread each. Measured on a ten-core machine: 285 s serially with the solver taking half the
-  # cores, 114 s on four workers with one thread each. The 9n7y multi-stage solve is 77 s of that and
-  # sets the floor.
+  # cores, 114 s on four workers with one thread each. The four largest cases (marker "large") run only in
+  # the pandas 2 job.
   solve:
     name: solve (full model suite) - ${{ matrix.os }} / py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
