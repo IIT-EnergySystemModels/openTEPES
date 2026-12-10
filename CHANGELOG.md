@@ -1,6 +1,6 @@
 # Change Log
 
-## [4.19.1rc] - 2026-12-04 not released in PyPi
+## [4.19.1rc] - 2026-12-08 not released in PyPi
 
 - [CHANGED] CI solves the four largest cases (9n7y, NG2030, RTS-GMLC, RTS-GMLC_Oper) on Linux only. They are marked "large",
   and the Windows and macOS solve jobs leave them out.
