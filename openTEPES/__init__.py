@@ -54,7 +54,7 @@ imported in the order the model is built:
 ==================================  ===========================================================================
 """
 __version__      = "4.19.1rc"
-__version_date__ = "November 19, 2026"
+__version_date__ = "December 08, 2026"
 
 from .openTEPES_Main                              import main
 from .openTEPES                                   import *
