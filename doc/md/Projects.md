@@ -218,7 +218,14 @@ The model has been used in these research projects:
   > adaptation, circular economy, and other SDGs,
   > their distributional and equity effects, and their resilience to extremes, as well as robust risk management and investment strategies. In this project,
   > openTEPES is connected with [GCAM-Europe](https://github.com/bc3LC-GCAMEurope/gcam-core), [OMNIA](https://github.com/CLIMATE-DIAMOND/OMNIA), and
-  > [OPEN-PROM](https://github.com/e3modeling/OPEN-PROM).
+  > [OPEN-PROM](https://github.com/e3modeling/OPEN-PROM), see the following figure for a schematic representation of the soft-link between openTEPES and
+  > the other IAMs in the DIAMOND project.
+
+```{image} ../img/openTEPES_Infographics.png
+:alt: openTEPES soft-link with IAMs in the DIAMOND project
+:align: center
+:scale: 10%
+```
 
 ```{image} ../img/DIAMOND_prj.jpg
 :alt: DIAMOND project logo
