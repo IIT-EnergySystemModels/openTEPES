@@ -2,6 +2,7 @@
 
 ## [4.19.1rc] - 2026-12-08 not released in PyPi
 
+- [ADDED] a Testing page in the documentation: test execution, solvers, test cases, CI jobs and guidelines for new tests.
 - [CHANGED] CI solves the four largest cases (9n7y, NG2030, RTS-GMLC, RTS-GMLC_Oper) on Linux only. They are marked "large",
   and the Windows and macOS solve jobs leave them out.
 - [CHANGED] the CI job with ipopt runs only the two AC test files, which contain every test that needs ipopt. The rest of the

@@ -70,6 +70,7 @@ OutputResults.md
 MathematicalFormulation.md
 SolutionMethods.md
 Sweeps.md
+Testing.md
 Projects.md
 Papers.md
 Download.md
